@@ -1,0 +1,252 @@
+# Bangeo WebXR Audit
+
+> Audit and fix WebXR experiences built with Three.js. Automatically detect issues with usability, comfort, performance, and compatibility, even without a VR headset. Built for developers and AI agents.
+
+Three.jsで制作されたWebXRコンテンツの品質を自動診断し、問題の検出と修正を支援するオープンソースツールです。VR機器がなくても、視認性・操作性・快適性・描画パフォーマンス・互換性を検査できます。CLIやAIエージェントから利用できます。
+
+対象はThree.jsとWebXRの組み合わせに絞っています。
+
+## できること
+
+- **検査**: ソースコードを解析し、Three.jsでWebXRを扱うときに起きやすい問題を27項目で調べます。
+- **自動修正**: 機械的に安全に直せる問題を `--fix` で書き換えます。`audit` だけなら読み取り専用です。
+- **図解つきレポート**: プロジェクトが使っているXR機能（ハンドトラッキング、参照空間、ポストエフェクトなど）を、動く図と一緒に説明するHTMLを書き出します。
+- **シーンの検査**: 実行中のThree.jsシーンを渡すと、ドローコール数、三角形数、文字の見かけの大きさ、UIまでの距離を調べます。
+
+## 使い方
+
+npmへの公開前です。現在はリポジトリを取得して使います。
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm build
+```
+
+```bash
+node dist/cli.js webxr audit path/to/your-project
+```
+
+公開後は、プロジェクトに追加して次のように実行する想定です。
+
+```bash
+pnpm add -D @bangeo/webxr-audit
+```
+
+```bash
+npx bangeo webxr audit
+```
+
+### コマンド
+
+| コマンド                                 | 内容                                                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `bangeo webxr audit [パス]`              | プロジェクトを検査します（読み取り専用）                                                                |
+| `bangeo webxr audit --fix`               | 安全に自動修正できる問題を修正し、再検査します                                                          |
+| `bangeo webxr audit --fix --dry-run`     | 書き込まずに、修正する内容だけを表示します                                                              |
+| `bangeo webxr audit --report [ファイル]` | 図解つきレポートを書き出します（`.html` / `.md` / `.json`）                                             |
+| `bangeo webxr audit --json`              | 結果をJSONで標準出力に書きます（エージェントやCI向け）                                                  |
+| `bangeo webxr audit --comfort`           | 快適性だけを検査します（`--performance` `--session` `--input` `--visibility` `--compatibility` も同様） |
+| `bangeo webxr audit --device quest3`     | 描画予算の基準にする端末を変えます（既定は `quest2`）                                                   |
+| `bangeo webxr features [ファイル]`       | 監査をせず、WebXR機能の図解だけを書き出します                                                           |
+
+終了コードは、エラーなしが0、エラーありが1、実行できなかった場合が2です。`--strict` を付けると警告でも1になります。
+
+### 出力例
+
+`examples/broken-vr` は、デスクトップ向けのThree.jsのコードにVRButtonだけを足した、よくある状態を再現したサンプルです。
+
+```text
+Bangeo WebXR Audit 0.1.0
+対象: examples/broken-vr · Three.js 0.187.0 · ソース 2
+
+✕ WebXRセッション処理
+  ✕ renderer.xr.enabled を有効にしている session/xr-not-enabled [自動修正できます]
+      main.js:16:27
+      XRセッションを開始するコードはありますが、renderer.xr.enabled = true が見つかりません。…
+  ✕ 描画ループが renderer.setAnimationLoop で回っている session/raf-render-loop [自動修正できます]
+✓ 互換性
+⚠ 操作性（コントローラー・ハンド入力）
+✕ 快適性
+⚠ 視認性
+⚠ 描画パフォーマンス
+
+使っているXR機能: immersive-vr, local-floor, getController(), hand-tracking (未要求)
+
+問題 11件（エラー 3件、警告 8件）
+自動修正できる可能性があるもの 3件
+
+実行: bangeo webxr audit --fix
+```
+
+## 図解つきレポート
+
+`--report` を付けると、外部ファイルを読み込まない1枚のHTMLを書き出します。
+
+- **判定**: エラー・警告・補足・自動修正できる件数
+- **このプロジェクトが使うXR機能**: コードから読み取った構成を、動く図と「ユーザーにはどう見えるか」の説明つきで並べます。使っているのにセッション開始時に要求していない機能は「要求していない」、XRでは避けたいポストエフェクトは「XRでは避ける」と表示します
+- **検査結果**: カテゴリーごとの内訳と、指摘の場所・理由・直し方
+- **そのほかのXR機能**: 使っていない機能の図解
+
+図解は22項目あります。
+
+| 分類                   | 項目                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------ |
+| セッションの種類       | `immersive-vr`・`immersive-ar`・`inline`                                                         |
+| 位置の基準（参照空間） | `local-floor`・`local`・`bounded-floor`・`unbounded`・`viewer`                                   |
+| 操作の方法             | コントローラー・ハンドトラッキング                                                               |
+| 現実空間の理解         | 平面の検出（ルームキャプチャー）・メッシュの検出・ヒットテスト・アンカー・深度の取得・照明の推定 |
+| 表示                   | DOMオーバーレイ・レイヤー                                                                        |
+| 描画の設定             | ポストエフェクト・アンチエイリアス・固定中心窩レンダリング・リアルタイムシャドウ                 |
+
+サンプルは [docs/sample-report.html](docs/sample-report.html)（監査レポート）と [docs/webxr-features.html](docs/webxr-features.html)（機能の図解だけ）にあります。ブラウザーで開いてください。動きを減らす設定（`prefers-reduced-motion`）では、図は静止した状態で表示されます。
+
+## 検査項目
+
+`*` は `--fix` で自動修正できる場合がある項目です。
+
+| カテゴリー     | ルール                                    | 重大度      | 内容                                                                     |
+| -------------- | ----------------------------------------- | ----------- | ------------------------------------------------------------------------ |
+| セッション処理 | `session/xr-not-enabled` *                | エラー      | XRの入り口があるのに `renderer.xr.enabled = true` がない                 |
+|                | `session/raf-render-loop` *               | エラー      | 描画ループを `requestAnimationFrame` で回している                        |
+|                | `session/reference-space-feature` *       | エラー      | 自分で `requestSession` を呼ぶとき、参照空間に必要な機能を要求していない |
+|                | `session/request-without-user-activation` | エラー      | ユーザー操作を経ずに `requestSession` を呼んでいる                       |
+|                | `session/no-entry-point`                  | 警告        | XRを有効にしているのに、セッションを開始する入り口がない                 |
+| 互換性         | `compatibility/navigator-xr-unguarded`    | 警告        | `navigator.xr` の有無を確かめずに使っている                              |
+|                | `compatibility/webvr-legacy`              | エラー      | 廃止されたWebVRのAPIを使っている                                         |
+| 操作性         | `input/desktop-only-input`                | 警告        | マウス・キーボードの入力しかなく、VR中に操作できない                     |
+|                | `input/controller-not-visible`            | 警告        | コントローラーに見た目を付けていない                                     |
+|                | `input/hand-tracking-feature` *           | 警告        | `getHand()` を使うのに `hand-tracking` を要求していない                  |
+|                | `input/navigator-gamepads`                | 警告        | XRコントローラーの入力を `navigator.getGamepads()` で読もうとしている    |
+| 快適性         | `comfort/forced-camera-rotation`          | エラー/警告 | カメラリグを傾けている、または連続して回している                         |
+|                | `comfort/camera-transform-in-xr`          | 警告        | 描画ループでカメラを動かしている（XR中は反映されない）                   |
+|                | `comfort/disorienting-post-effects`       | 警告        | ぼけ・残像・グリッチなど、視界全体を加工する効果を使っている             |
+|                | `comfort/near-plane`                      | 警告        | `near` が大きく、手元が欠ける                                            |
+|                | `comfort/smooth-locomotion`               | 補足        | カメラリグを毎フレーム移動させている                                     |
+|                | `comfort/camera-start-pose`               | 補足        | `camera.position` で決めた位置がXRでは使われない                         |
+| 視認性         | `visibility/antialias`                    | 警告        | アンチエイリアスが無効                                                   |
+|                | `visibility/dom-labels-in-vr`             | 警告        | VR中に見えない `CSS2DRenderer` などに頼っている                          |
+|                | `visibility/framebuffer-scale`            | 警告        | 描画解像度を下げすぎている                                               |
+| パフォーマンス | `performance/postprocessing-in-xr`        | 警告        | `EffectComposer` によるポストエフェクトを使っている                      |
+|                | `performance/allocation-in-loop`          | 警告/補足   | 描画ループの中でジオメトリーなどを毎フレーム生成している                 |
+|                | `performance/raycast-entire-scene`        | 警告        | 毎フレーム、シーン全体にレイキャストしている                             |
+|                | `performance/shadow-map-size`             | 警告        | シャドウマップが4096px以上                                               |
+|                | `performance/transmission-material`       | 警告        | `transmission` を使うマテリアルがある                                    |
+|                | `performance/framebuffer-scale`           | 警告        | 描画解像度を上げすぎている                                               |
+|                | `performance/foveation-disabled`          | 補足        | 固定中心窩レンダリングを無効にしている                                   |
+
+### 自動修正の範囲
+
+`--fix` が書き換えるのは、次の3種類だけです。それ以外の指摘には直し方を表示します。
+
+- レンダラーの生成直後に `renderer.xr.enabled = true` を追加する
+- ループ関数の中の `requestAnimationFrame(関数)` を消し、起動している箇所を `renderer.setAnimationLoop(関数)` に置き換える。条件付きで予約している場合や `cancelAnimationFrame` を使っている場合は、挙動が変わるため修正しません
+- セッション初期化オプションの `optionalFeatures` に `local-floor` または `hand-tracking` を追加する
+
+## 実行中のシーンの検査
+
+ソースコードからは分からない、実際のオブジェクトの数や位置は `auditScene()` で調べます。ブラウザーでもNode.jsでも動き、`three` をimportしないので、どのバージョンのシーンでも渡せます。
+
+```js
+import { auditScene, formatSceneReport } from "@bangeo/webxr-audit/scene";
+
+const result = auditScene({ scene, camera, renderer });
+console.log(formatSceneReport(result, "ja"));
+```
+
+調べる内容は、1フレームのドローコール数と三角形数（両眼と影の描画を含む見積もり）、ライトと影、テクスチャーの大きさ、UIまでの距離、文字の見かけの大きさ、頭に固定された表示です。
+
+文字やUIは自動では見分けられない場合があります。troika-three-text、`TextGeometry`、`HTMLMesh` は認識します。それ以外は目印を付けてください。
+
+```js
+label.userData.xrAudit = { role: "text", fontSize: 0.05 }; // フォントサイズ（ローカル座標での高さ）
+panel.userData.xrAudit = { role: "ui" };
+```
+
+XRセッション外で呼んだ場合は、原点（カメラに親があればその位置）に立ったときの目の高さ1.6mを視点として仮定します。
+
+## 設定
+
+検査ルートに `webxr-audit.config.json` を置くか、`package.json` の `webxrAudit` に書きます。
+
+```json
+{
+	"device": "quest3",
+	"exclude": ["public/vendor/**"],
+	"rules": {
+		"comfort/smooth-locomotion": "off",
+		"visibility/antialias": "error"
+	},
+	"budgets": {
+		"uiMinDistance": 0.6,
+		"drawCalls": { "warn": 150 }
+	}
+}
+```
+
+1行だけ無効にする場合は、直前の行にコメントを書きます。ルール名を省略すると、その行のすべての指摘を無効にします。
+
+```js
+// webxr-audit-disable-next-line comfort/forced-camera-rotation
+rig.rotation.z = bank;
+```
+
+## AIエージェントからの利用
+
+[skills/bangeo-webxr-audit/SKILL.md](skills/bangeo-webxr-audit/SKILL.md) に、検査 → 原因の確認 → 修正 → 再検査の手順をまとめたSkillがあります。Claude Codeでは `.claude/skills/` に、Codexなどでは `.agents/skills/` にディレクトリーごとコピーして使います。
+
+エージェントには `--json` の出力を読ませてください。各指摘に、場所・理由・直し方・自動修正の可否が入っています。
+
+## 検査できないことと制約
+
+- この検査は実機での確認を置き換えるものではありません。見やすさ、快適さ、フレームレートは、ヘッドセットで確かめてください。
+- ソースコードの検査は型情報を使わず、変数名とコードの形から判断します。レンダラーやカメラを独自のラッパーに包んでいる場合は、検出できないことがあります。
+- React Three Fiber（`@react-three/fiber`、`@react-three/xr`）の書き方は、ソースコードの検査では扱いません。`auditScene()` は使えます。
+- ページを実際に開いてXRセッションに入る検査と、glTFアセットの検査は、まだありません。
+
+## しきい値の根拠
+
+数値はすべて設定で変更できます。次の資料を2026年11月17日に確認しました。
+
+| 項目                            | 既定値                                                           | 根拠                                                                                                                                                                       |
+| ------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ドローコール（1フレーム、両眼） | Quest 2: 警告200・エラー600 / Quest 3: 警告300・エラー1000       | Meta「[テストとパフォーマンス分析](https://developers.meta.com/horizon/documentation/unity/unity-perf/)」のドローコールの目安。ネイティブアプリ向けの値です                |
+| 三角形（1フレーム、両眼）       | Quest 2: 警告75万・エラー100万 / Quest 3: 警告130万・エラー180万 | 同上                                                                                                                                                                       |
+| ライト・影・テクスチャー圧縮    | 環境光以外のライト2個まで、影を落とすライト1個まで               | Meta「[WebXRパフォーマンスのベストプラクティス](https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/)」                                                    |
+| UIまでの距離                    | 0.5m未満で警告                                                   | Meta「[Display](https://developers.meta.com/horizon/design/display/)」の「快適な表示距離」                                                                                 |
+| 視点の回転と移動                | —                                                                | Meta「[快適性](https://developers.meta.com/horizon/design/comfort/)」                                                                                                      |
+| 文字の見かけの大きさ            | 24dmm（約1.37°）未満で警告、0.8°未満でエラー                     | Google Daydreamのdmm（[解説](https://www.ryanhinojosa.com/2018/01/08/device-independent/)）。0.8°は、約20PPDの表示でフォントサイズが16px前後になる大きさとして置いた値です |
+| ルームキャプチャーの説明        | —                                                                | Meta「[Browserでの複合現実サポート](https://developers.meta.com/horizon/documentation/web/webxr-mixed-reality/)」                                                          |
+
+テクスチャーの大きさ（2048px超で警告、4096px超でエラー）と、シャドウマップ（4096px以上で警告）は、展開後のメモリー量から置いた目安で、特定の資料に基づく値ではありません。
+
+Three.jsの挙動（VRButtonが既定で要求する機能、既定の参照空間、XR中のカメラの上書き）は、r187のソースコードで確認しています。
+
+## 開発
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm run check
+```
+
+`check` は、Biomeによるチェック、型チェック、ビルド、テストを順に実行します。
+
+## English
+
+Bangeo WebXR Audit checks WebXR content built with Three.js.
+
+- `bangeo webxr audit [path]` runs 27 source checks across session handling, compatibility, input, comfort, visibility and performance. It is read-only.
+- `--fix` applies the fixes that are mechanical and safe: enabling `renderer.xr.enabled`, replacing a `requestAnimationFrame` render loop with `renderer.setAnimationLoop`, and adding `local-floor` or `hand-tracking` to `optionalFeatures`.
+- `--report` writes a single self-contained HTML file. It explains each XR feature the project uses with an animated figure and shows whether the feature is actually requested when the session starts.
+- `auditScene()` from `@bangeo/webxr-audit/scene` inspects a live Three.js scene: draw calls, triangles, lights, textures, UI distance and the angular size of text.
+
+Output is in Japanese or English (`--lang ja|en`). The audit does not replace testing on a device.
+
+## ライセンス
+
+MIT

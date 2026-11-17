@@ -1,0 +1,81 @@
+{
+	"name": "@bangeo/webxr-audit",
+	"version": "0.1.0",
+	"description": "Audit and fix WebXR experiences built with Three.js. Automatically detect issues with usability, comfort, performance, and compatibility, even without a VR headset. Built for developers and AI agents.",
+	"keywords": [
+		"webxr",
+		"threejs",
+		"three",
+		"vr",
+		"ar",
+		"xr",
+		"audit",
+		"lint",
+		"cli",
+		"ai-agents",
+		"bangeo"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/WebXR-JP/bangeo-webxr-audit.git"
+	},
+	"homepage": "https://github.com/WebXR-JP/bangeo-webxr-audit#readme",
+	"bugs": {
+		"url": "https://github.com/WebXR-JP/bangeo-webxr-audit/issues"
+	},
+	"type": "module",
+	"engines": {
+		"node": "^22.18.0 || >=24.11.0"
+	},
+	"bin": {
+		"bangeo": "./dist/cli.js",
+		"webxr-audit": "./dist/cli.js"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		},
+		"./scene": {
+			"types": "./dist/scene.d.ts",
+			"import": "./dist/scene.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"skills",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+		"build": "pnpm run clean && tsc -p tsconfig.build.json",
+		"typecheck": "tsc --noEmit",
+		"test": "vitest run",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"check": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test",
+		"prepublishOnly": "pnpm run check",
+		"example": "node dist/cli.js webxr audit examples/broken-vr"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"dependencies": {
+		"@babel/parser": "^8.1.2"
+	},
+	"devDependencies": {
+		"@babel/types": "^8.1.2",
+		"@biomejs/biome": "^2.6.8",
+		"@types/node": "^22.20.5",
+		"@types/three": "^0.187.0",
+		"three": "^0.187.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.0"
+	},
+	"sideEffects": false
+}

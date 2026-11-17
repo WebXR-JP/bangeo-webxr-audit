@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="generator" content="Bangeo WebXR Audit">
+<title>WebXR機能の図解</title>
+<style>
+/* BANGEO design · 骨格: 結論先出し → 図解の帯 → 表の行 → カード一覧 · 自己採点: 目的5 階層5 実装4 具体5 抑制4 変化5 */
+:root{
+--brand:#e11d48;--brand-hover:#be123c;--brand-soft:#fff1f2;--brand-text:#9f1239;--brand-ring:rgba(225,29,72,.28);
+--bg:#fafaf9;--surface:#fff;--ink:#18181b;--sub:#52525b;--muted:#8a8a94;
+--line:rgba(9,9,11,.08);--line-strong:rgba(9,9,11,.14);--line-figure:#c3c2b7;
+--wash:#f6f6f4;--wash-strong:#e9e9e5;
+--ok:#2a78d6;--ok-soft:#eaf2fc;--warn:#b45309;--warn-soft:#fdf3e4;--none:#c3c2b7;--on-solid:#fff;
+--code-bg:#18181b;--code-ink:#fafaf9;
+--ease:cubic-bezier(.16,1,.3,1);
+--shadow:0 1px 2px rgba(9,9,11,.05),0 8px 24px -12px rgba(9,9,11,.12);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans JP",sans-serif;overflow-x:clip}
+h1,h2,h3,h4{margin:0;letter-spacing:-.02em;line-height:1.3;overflow-wrap:anywhere;min-width:0}
+p,ul,dl,dd{margin:0}
+ul{padding:0;list-style:none}
+code{font:500 .86em/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--wash);border:1px solid var(--line);border-radius:6px;padding:.08em .4em;overflow-wrap:anywhere}
+a{color:var(--brand-text);text-underline-offset:3px}
+a:hover{color:var(--brand-hover)}
+a:focus-visible,summary:focus-visible,button:focus-visible{outline:none;box-shadow:0 0 0 3px var(--brand-ring);border-radius:8px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+.top{border-bottom:1px solid var(--line);background:var(--surface)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:baseline;justify-content:space-between;padding-top:14px;padding-bottom:14px}
+.wordmark{font-weight:700;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}
+.wordmark::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--brand)}
+.meta{color:var(--sub);font-size:13px;overflow-wrap:anywhere;min-width:0}
+main{padding:40px 0 72px;display:grid;grid-template-columns:minmax(0,1fr);gap:64px}
+main>section{min-width:0}
+section>h2{font-size:clamp(22px,3.4vw,28px);margin-bottom:6px}
+.section-lead{color:var(--sub);max-width:46em;margin-bottom:24px}
+
+/* 判定 */
+.verdict{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:clamp(22px,4vw,40px);position:relative;overflow:clip}
+.verdict::before{content:"";position:absolute;inset:0 auto 0 0;width:6px;background:var(--none)}
+.verdict--error::before{background:var(--warn)}
+.verdict--warning::before{background:var(--warn);opacity:.45}
+.verdict--pass::before{background:var(--ok)}
+.eyebrow{font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.04em}
+.verdict h1{font-size:clamp(26px,5.2vw,44px);margin:6px 0 10px;max-width:18em}
+.verdict .lead{color:var(--sub);max-width:44em}
+.tally{display:flex;flex-wrap:wrap;gap:10px 36px;margin-top:26px;padding-top:22px;border-top:1px solid var(--line)}
+.tally li{display:grid;gap:0;min-width:92px}
+.tally b{font-size:clamp(30px,5vw,40px);line-height:1.1;letter-spacing:-.03em;font-weight:700}
+.tally span{font-size:13px;color:var(--sub);font-weight:600}
+.tally .is-zero b{color:var(--muted)}
+.cmd{margin-top:26px}
+.cmd p{font-size:14px;color:var(--sub);margin-bottom:8px}
+.cmd-line{display:flex;gap:8px;align-items:stretch;max-width:560px}
+.cmd-line code{flex:1;min-width:0;background:var(--code-bg);color:var(--code-ink);border:0;border-radius:12px;padding:12px 16px;font-size:14px;overflow-x:auto;white-space:nowrap}
+.copy{flex:none;border:0;border-radius:12px;padding:0 18px;font:700 14px/1 inherit;background:var(--brand);color:var(--on-solid);cursor:pointer;white-space:nowrap;transition:background 160ms var(--ease),transform 160ms var(--ease)}
+.copy:hover:not(:disabled){background:var(--brand-hover)}
+.copy:active:not(:disabled){transform:scale(.98)}
+.copy:disabled{opacity:.45;cursor:default}
+.note-list{margin-top:22px;display:grid;gap:8px}
+.note-list li{font-size:14px;color:var(--sub);padding-left:16px;position:relative}
+.note-list li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;border-radius:50%;background:var(--none)}
+
+/* バッジ: 記号と文字を必ず添える */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;line-height:1;padding:6px 10px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.badge-mark{font-weight:700}
+.badge--ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.badge--warn{background:var(--warn-soft);color:var(--warn)}
+.badge--error{background:var(--warn);color:var(--on-solid)}
+.badge--none{background:var(--wash);color:var(--sub);border-color:var(--line)}
+
+/* 図 */
+.figure-stage{background:var(--wash);border-radius:14px;padding:10px;display:grid;place-items:center;min-width:0}
+
+/* 使っている機能: 図と説明を横に並べた帯 */
+.strips{display:grid;gap:16px}
+.strip{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:16px}
+@media (min-width:760px){.strip{grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;padding:18px 26px 18px 18px;align-items:center}}
+.strip-body{min-width:0;display:grid;gap:8px}
+.kicker{font-size:12.5px;font-weight:700;color:var(--muted)}
+.strip h3{font-size:clamp(19px,2.6vw,23px);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.strip h3 code,.card h4 code{font-size:.6em;font-weight:600;letter-spacing:0}
+.state{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.state-note{font-size:13.5px;color:var(--sub)}
+.summary{font-weight:600}
+.facts{display:grid;gap:8px;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)}
+.facts>div{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+@media (min-width:520px){.facts>div{grid-template-columns:7.5em minmax(0,1fr);gap:12px}}
+.facts dt{font-size:13px;font-weight:700;color:var(--sub);padding-top:.15em}
+.facts dd{font-size:14.5px;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.evidence{display:grid;gap:4px}
+.evidence li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:13.5px}
+.evidence span{color:var(--sub);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere;min-width:0}
+.empty{background:var(--surface);border:1px dashed var(--line-strong);border-radius:18px;padding:24px;color:var(--sub)}
+
+/* 検査結果: 行が主役 */
+.cats{display:grid;gap:28px}
+.cat h3{font-size:18px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:10px}
+.mark{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:13px;font-weight:700;flex:none}
+.mark--ok{background:var(--ok-soft);color:var(--ok)}
+.mark--warn{background:var(--warn-soft);color:var(--warn)}
+.mark--error{background:var(--warn);color:var(--on-solid)}
+.mark--none{background:var(--wash);color:var(--sub)}
+.cat-count{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:auto}
+.rows{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:clip}
+.row+.row{border-top:1px solid var(--line)}
+.row-line,.row summary{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:13px 16px}
+.row summary{cursor:pointer;list-style:none;transition:background 160ms var(--ease)}
+.row summary::-webkit-details-marker{display:none}
+.row summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform 200ms var(--ease);flex:none}
+.row details[open] summary::after{transform:rotate(-135deg)}
+.row summary:hover{background:var(--wash)}
+.row summary:active{background:var(--wash-strong)}
+.row-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.rule{font-size:12px;color:var(--sub)}
+.row--pass .row-title{color:var(--sub);font-weight:500}
+.row-body{padding:0 16px 16px;display:grid;gap:12px}
+.why{font-size:14px;color:var(--sub);max-width:60em}
+.findings{display:grid;gap:10px}
+.finding{border:1px solid var(--line);border-left:4px solid var(--none);border-radius:10px;padding:12px 14px;display:grid;gap:6px;background:var(--bg)}
+.finding--error{border-left-color:var(--warn)}
+.finding--warning{border-left-color:var(--warn);border-left-style:dashed}
+.where{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.finding-mark{font-weight:700;color:var(--warn);width:1em;text-align:center}
+.finding--info .finding-mark{color:var(--sub)}
+.message{font-weight:600;overflow-wrap:anywhere}
+.hint{font-size:14.5px;color:var(--sub);padding-left:14px;border-left:2px solid var(--line-strong);overflow-wrap:anywhere}
+.fix{font-size:13.5px;color:var(--ok)}
+.fix strong{margin-right:6px}
+.skipped{margin-top:4px;font-size:14px;color:var(--sub)}
+.skipped summary{cursor:pointer;font-weight:600;padding:8px 4px;width:fit-content}
+.skipped summary:hover{color:var(--ink)}
+.skipped ul{display:grid;gap:6px;margin-top:8px;padding-left:4px}
+.skipped li{display:grid;gap:0 16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:720px){.skipped li{grid-template-columns:minmax(0,22em) minmax(0,1fr)}}
+.skip-reason{color:var(--muted)}
+
+/* そのほかの機能: カードの一覧 */
+.groups{display:grid;gap:36px}
+.group-title{font-size:17px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:12px}
+.group-title span{font-size:13.5px;font-weight:500;color:var(--sub);letter-spacing:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 12px 16px;display:grid;gap:8px;align-content:start;transition:box-shadow 240ms var(--ease),transform 240ms var(--ease)}
+.card:hover{box-shadow:var(--shadow);transform:translateY(-2px)}
+.card h4{font-size:16px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:4px 4px 0}
+.card p{padding:0 4px;font-size:14px}
+.card .experience{color:var(--sub);font-weight:400}
+
+footer{border-top:1px solid var(--line);background:var(--surface);padding:28px 0 40px;color:var(--sub);font-size:13.5px}
+footer .wrap{display:grid;gap:14px}
+footer ul{display:grid;gap:4px}
+footer li{overflow-wrap:anywhere}
+
+/* 出現 */
+.reveal{animation:reveal 520ms var(--ease) both;animation-delay:calc(var(--d,0)*50ms)}
+@keyframes reveal{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.reveal{animation:none}.card,.copy,.row summary{transition:none}.card:hover{transform:none}}
+@media print{.copy{display:none}.card:hover{transform:none}body{background:var(--surface)}}
+
+.fig{display:block;width:100%;height:auto;overflow:visible}
+.fig *{animation-fill-mode:backwards}
+.fig .ink{fill:none;stroke:var(--ink);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.fig .soft{fill:none;stroke:var(--line-figure);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.fig .hot{fill:none;stroke:var(--brand);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fig .thin{stroke-width:1.1}
+.fig .thick{stroke-width:12}
+.fig .finger-in{fill:none;stroke:var(--surface);stroke-width:8.5;stroke-linecap:round}
+.fig .dashed{stroke-dasharray:5 5}
+.fig .paper{fill:var(--surface)}
+.fig .wash{fill:var(--wash)}
+.fig .tint{fill:var(--brand-soft)}
+.fig .wash-fill{fill:var(--wash-strong)}
+.fig .ink-fill{fill:var(--ink)}
+.fig .hot-fill{fill:var(--brand)}
+.fig text{font:600 11px/1 system-ui,-apple-system,"Segoe UI","Noto Sans JP",sans-serif;fill:var(--muted);letter-spacing:0}
+.fig text.lbl-hot{fill:var(--brand-text)}
+.fig text.mid{text-anchor:middle}
+.fig .pulse,.fig .cube,.fig [class*="-pop"],.fig [class*="-place"]{transform-box:fill-box;transform-origin:50% 100%}
+.fig .pulse{transform-origin:50% 50%;animation:fig-pulse 2.4s var(--ease) infinite}
+@keyframes fig-pulse{0%{transform:scale(.7);opacity:.9}70%,100%{transform:scale(1.25);opacity:0}}
+
+/* immersive-vr: ドームが閉じ、現実が見えなくなる */
+.fig .vr-real{opacity:.16;animation:vr-real 7s ease-in-out infinite}
+.fig .vr-dome{stroke-dasharray:1;stroke-dashoffset:0;animation:vr-dome 7s var(--ease) infinite}
+.fig .vr-ground{animation:vr-fade 7s ease-in-out infinite}
+.fig .vr-obj{animation:vr-obj 7s var(--ease) infinite;animation-delay:calc(var(--i)*140ms)}
+@keyframes vr-real{0%,12%{opacity:1}36%,90%{opacity:.16}100%{opacity:1}}
+@keyframes vr-dome{0%,10%{stroke-dashoffset:1;opacity:1}36%,90%{stroke-dashoffset:0;opacity:1}98%,100%{stroke-dashoffset:0;opacity:0}}
+@keyframes vr-fade{0%,10%{opacity:0}36%,90%{opacity:1}98%,100%{opacity:0}}
+@keyframes vr-obj{0%,34%{opacity:0;transform:translateY(6px)}46%{opacity:1;transform:translateY(0)}68%{transform:translateY(-4px)}90%{opacity:1;transform:translateY(0)}98%,100%{opacity:0}}
+
+/* immersive-ar: 現実はそのまま、仮想の物が現れる */
+.fig .ar-pop{animation:ar-pop 6s var(--ease) infinite}
+.fig .ar-gaze{animation:ar-gaze 6s ease-in-out infinite}
+@keyframes ar-pop{0%,18%{transform:scale(0);opacity:0}32%{transform:scale(1);opacity:1}60%{transform:scale(1) translateY(-3px)}88%{transform:scale(1);opacity:1}96%,100%{transform:scale(0);opacity:0}}
+@keyframes ar-gaze{0%,24%{opacity:0}36%,88%{opacity:1}96%,100%{opacity:0}}
+
+/* inline: ページの中で回る */
+.fig .in-spin{transform-box:fill-box;transform-origin:50% 50%;animation:in-spin 5s ease-in-out infinite}
+@keyframes in-spin{0%,100%{transform:rotate(-7deg) scaleX(1)}50%{transform:rotate(7deg) scaleX(.8)}}
+
+/* local-floor: 床から目の高さまで */
+.fig .lf-ruler{stroke-dasharray:1;animation:lf-ruler 5s var(--ease) infinite}
+.fig .lf-eye{animation:lf-eye 5s ease-in-out infinite}
+@keyframes lf-ruler{0%,10%{stroke-dashoffset:1}42%,100%{stroke-dashoffset:0}}
+@keyframes lf-eye{0%,38%{opacity:0}52%,100%{opacity:1}}
+
+/* local: 頭が動いても原点は開始位置のまま */
+.fig .lo-head{animation:lo-head 5s ease-in-out infinite}
+@keyframes lo-head{0%,100%{transform:translate(0,0)}30%{transform:translate(-12px,3px)}70%{transform:translate(11px,-2px)}}
+
+/* bounded-floor: 境界の中を歩き、端に近づくと壁が見える */
+.fig .bf-walk{animation:bf-walk 7s ease-in-out infinite}
+.fig .bf-wall-l{opacity:0;animation:bf-wall-l 7s ease-in-out infinite}
+.fig .bf-wall-r{opacity:0;animation:bf-wall-r 7s ease-in-out infinite}
+@keyframes bf-walk{0%,100%{transform:translateX(0)}25%{transform:translateX(-46px)}75%{transform:translateX(46px)}}
+@keyframes bf-wall-l{0%,12%,40%,100%{opacity:0}22%,30%{opacity:1}}
+@keyframes bf-wall-r{0%,62%,90%,100%{opacity:0}72%,80%{opacity:1}}
+
+/* unbounded: 原点から離れながら歩き続ける */
+.fig .ub-dash{stroke-dasharray:14 10;animation:ub-dash 1.2s linear infinite}
+.fig .ub-pass{animation:ub-pass 6s linear infinite}
+.fig .ub-origin{transform:translateX(-120px);animation:ub-origin 6s linear infinite}
+.fig .ub-trail{transform-origin:150px 168px;animation:ub-trail 6s linear infinite}
+.fig .ub-bob{animation:ub-bob .6s ease-in-out infinite}
+@keyframes ub-dash{to{stroke-dashoffset:24}}
+@keyframes ub-pass{from{transform:translateX(0)}to{transform:translateX(-380px)}}
+@keyframes ub-origin{0%{transform:translateX(0);opacity:1}80%{opacity:1}100%{transform:translateX(-120px);opacity:0}}
+@keyframes ub-trail{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes ub-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+
+/* viewer: 頭と一緒に動くパネル */
+.fig .vw-look{transform-origin:120px 100px;animation:vw-look 5s ease-in-out infinite}
+@keyframes vw-look{0%,100%{transform:rotate(-15deg)}50%{transform:rotate(11deg)}}
+
+/* controllers: 指して、引き金を引く */
+.fig .ct-aim{transform-origin:78px 150px;animation:ct-aim 6s var(--ease) infinite}
+.fig .ct-trigger{fill:var(--line-figure);animation:ct-trigger 6s linear infinite}
+.fig .ct-target{animation:ct-target 6s var(--ease) infinite;transform-box:fill-box;transform-origin:50% 50%}
+.fig .ct-check{animation:ct-check 6s var(--ease) infinite}
+.fig .ct-ripple{opacity:0;transform-box:fill-box;transform-origin:50% 50%;animation:ct-ripple 6s var(--ease) infinite}
+@keyframes ct-aim{0%,14%{transform:rotate(22deg)}40%,90%{transform:rotate(0)}100%{transform:rotate(22deg)}}
+@keyframes ct-trigger{0%,46%,62%,100%{fill:var(--line-figure)}50%,58%{fill:var(--brand)}}
+@keyframes ct-target{0%,48%{fill:var(--surface);stroke:var(--ink);transform:scale(1)}54%{transform:scale(1.07)}60%,88%{fill:var(--brand-soft);stroke:var(--brand);transform:scale(1)}96%,100%{fill:var(--surface);stroke:var(--ink)}}
+@keyframes ct-check{0%,50%{opacity:0}60%,88%{opacity:1}96%,100%{opacity:0}}
+@keyframes ct-ripple{0%,48%{opacity:0;transform:scale(.4)}52%{opacity:.9}70%,100%{opacity:0;transform:scale(2.6)}}
+
+/* hand-tracking: 関節を追い、つまむ、押す */
+.fig .ht-hand{transform-origin:108px 172px;animation:ht-hand 6s ease-in-out infinite}
+.fig .ht-joint{transform-box:fill-box;transform-origin:50% 50%;animation:ht-joint 2.4s ease-in-out infinite;animation-delay:calc(var(--i)*110ms)}
+.fig .ht-index{animation:ht-index 3.6s var(--ease) infinite}
+.fig .ht-thumb{animation:ht-thumb 3.6s var(--ease) infinite}
+.fig .ht-ripple{opacity:0;transform-box:fill-box;transform-origin:50% 50%;animation:ht-ripple 3.6s var(--ease) infinite}
+.fig .ht-poke{animation:ht-poke 3.6s var(--ease) infinite}
+.fig .ht-button{animation:ht-button 3.6s var(--ease) infinite}
+@keyframes ht-hand{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes ht-joint{0%,60%,100%{transform:scale(1)}20%{transform:scale(1.6)}}
+@keyframes ht-index{0%,20%,80%,100%{transform:translateY(-5px)}40%,60%{transform:translateY(2px)}}
+@keyframes ht-thumb{0%,20%,80%,100%{transform:translateY(5px)}40%,60%{transform:translateY(-2px)}}
+@keyframes ht-ripple{0%,38%{opacity:0;transform:scale(.4)}44%{opacity:.9}66%,100%{opacity:0;transform:scale(2.4)}}
+@keyframes ht-poke{0%,20%,80%,100%{transform:translateX(-10px)}40%,60%{transform:translateX(12px)}}
+@keyframes ht-button{0%,36%,66%,100%{fill:var(--surface);stroke:var(--ink);transform:translateX(0)}42%,60%{fill:var(--brand-soft);stroke:var(--brand);transform:translateX(3px)}}
+
+/* plane-detection: 走査のあと、面が順に見つかる */
+.fig .pd-plane{animation:pd-plane 7s var(--ease) infinite;animation-delay:calc(var(--i)*420ms)}
+.fig .pd-scan{fill:var(--brand);opacity:0;animation:pd-scan 7s ease-in-out infinite}
+@keyframes pd-plane{0%,14%{opacity:0}26%,88%{opacity:1}96%,100%{opacity:0}}
+@keyframes pd-scan{0%{transform:translateX(0);opacity:0}6%{opacity:.8}34%{transform:translateX(242px);opacity:.8}40%,100%{transform:translateX(242px);opacity:0}}
+
+/* mesh-detection: メッシュが張られ、ボールが当たって跳ねる */
+.fig .md-mesh{stroke-dasharray:1;animation:md-mesh 7s ease-in-out infinite}
+.fig .md-dot{animation:md-dot 7s ease-in-out infinite}
+.fig .md-ball{animation:md-ball 7s ease-in infinite}
+@keyframes md-mesh{0%,4%{stroke-dashoffset:1}44%,92%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes md-dot{0%,30%{opacity:0}46%,92%{opacity:1}100%{opacity:0}}
+@keyframes md-ball{0%,48%{transform:translateY(-110px);opacity:0}52%{transform:translateY(-78px);opacity:1}62%{transform:translateY(0)}70%{transform:translateY(-30px)}78%{transform:translateY(0)}83%{transform:translateY(-10px)}88%,94%{transform:translateY(0);opacity:1}100%{transform:translateY(0);opacity:0}}
+
+/* hit-test: レイが面に当たり、そこへ置く */
+.fig .ht-ray{stroke-dasharray:.04 .03;animation:hit-ray 6s var(--ease) infinite}
+.fig .hit-reticle{transform-box:fill-box;transform-origin:50% 50%;animation:hit-reticle 6s var(--ease) infinite}
+.fig .hit-place{animation:hit-place 6s var(--ease) infinite}
+@keyframes hit-ray{0%,6%{opacity:0}18%,88%{opacity:1}96%,100%{opacity:0}}
+@keyframes hit-reticle{0%,20%{transform:scale(0);opacity:0}32%{transform:scale(1);opacity:1}42%{transform:scale(.86)}50%{transform:scale(1);opacity:1}58%,100%{transform:scale(1.3);opacity:0}}
+@keyframes hit-place{0%,50%{transform:scale(0);opacity:0}62%,88%{transform:scale(1);opacity:1}96%,100%{transform:scale(0);opacity:0}}
+
+/* anchors: 認識が補正されると、アンカーのない物だけがずれる */
+.fig .an-drift{transform:translate(12px,5px);animation:an-drift 6s var(--ease) infinite}
+@keyframes an-drift{0%,34%{transform:translate(0,0)}44%,88%{transform:translate(12px,5px)}98%,100%{transform:translate(0,0)}}
+
+/* depth-sensing: 手前に描かれる場合と、後ろに隠れる場合 */
+.fig .ds-ball{transform:translateX(30px);animation:ds-ball 5s ease-in-out infinite}
+@keyframes ds-ball{0%,100%{transform:translateX(0)}50%{transform:translateX(78px)}}
+
+/* light-estimation: 光が動くと、ハイライトと影が従う */
+.fig .le-shadow{fill:var(--ink);opacity:.13;animation:le-shadow 6s ease-in-out infinite}
+.fig .le-glint{fill:var(--surface);animation:le-glint 6s ease-in-out infinite}
+.fig .le-light{animation:le-light 6s ease-in-out infinite}
+@keyframes le-light{0%,100%{transform:translate(-86px,18px)}50%{transform:translate(86px,18px)}}
+@keyframes le-glint{0%,100%{transform:translate(-14px,2px)}50%{transform:translate(14px,2px)}}
+@keyframes le-shadow{0%,100%{transform:translateX(28px)}50%{transform:translateX(-28px)}}
+
+/* dom-overlay: 3Dは動き、HTMLは画面に固定される */
+.fig .do-scene{animation:do-scene 6s ease-in-out infinite}
+.fig .do-button{transform-box:fill-box;transform-origin:50% 50%;animation:do-button 6s var(--ease) infinite}
+.fig .do-tap{opacity:0;transform-box:fill-box;transform-origin:50% 50%;animation:do-tap 6s var(--ease) infinite}
+@keyframes do-scene{0%,100%{transform:translateX(-9px)}50%{transform:translateX(9px)}}
+@keyframes do-button{0%,56%,72%,100%{transform:scale(1)}62%{transform:scale(.94)}}
+@keyframes do-tap{0%,56%{opacity:0;transform:scale(.4)}60%{opacity:.9}78%,100%{opacity:0;transform:scale(2.4)}}
+
+/* layers: 3Dの中の文字はぼやけ、レイヤーの文字はくっきり */
+.fig .ly-blur .thick{stroke-width:5}
+.fig .ly-front path{stroke-width:3.5}
+.fig .ly-blur{filter:blur(1.6px);opacity:.6;animation:ly-blur .9s steps(2,end) infinite}
+.fig .ly-front{transform-box:fill-box;transform-origin:50% 50%;animation:ly-front 5s var(--ease) infinite}
+@keyframes ly-blur{0%{transform:translateY(-.5px);opacity:.5}100%{transform:translateY(.5px);opacity:.7}}
+@keyframes ly-front{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+
+/* postprocessing: 効果を重ねるたびに、1フレームの時間を使い切っていく */
+.fig .pp-pass rect{fill:var(--brand-soft);stroke:var(--brand);stroke-width:2;animation:pp-pass 6s var(--ease) infinite;animation-delay:calc(var(--i)*900ms)}
+.fig .pp-bar{transform-box:fill-box;transform-origin:0 50%;animation:pp-bar 6s var(--ease) infinite}
+@keyframes pp-pass{0%,8%{fill:var(--surface);stroke:var(--line-figure)}18%,100%{fill:var(--brand-soft);stroke:var(--brand)}}
+@keyframes pp-bar{0%,8%{transform:scaleX(.3)}18%,23%{transform:scaleX(.52)}33%,38%{transform:scaleX(.76)}48%,92%{transform:scaleX(1)}100%{transform:scaleX(.3)}}
+
+/* antialias: 無効だと輪郭がちらつく */
+.fig .aa-jag{animation:aa-jag .7s steps(2,end) infinite}
+@keyframes aa-jag{0%{transform:translate(0,0)}100%{transform:translate(1.6px,-1.6px)}}
+
+/* foveation: 中央だけ細かく描く */
+.fig .fv-ring{opacity:0;transform-box:fill-box;transform-origin:50% 50%;animation:fv-ring 4s var(--ease) infinite}
+.fig .fv-center{animation:fv-center 4s ease-in-out infinite}
+@keyframes fv-ring{0%{opacity:.9;transform:scale(.5)}70%,100%{opacity:0;transform:scale(3.2)}}
+@keyframes fv-center{0%,100%{opacity:1}50%{opacity:.72}}
+
+/* shadows: ライトが動くと影も動く */
+.fig .sh-shadow{fill:var(--ink);opacity:.14;transform-origin:170px 150px;animation:sh-shadow 5s ease-in-out infinite}
+.fig .sh-light{animation:sh-light 5s ease-in-out infinite}
+.fig .sh-ray{animation:sh-ray 5s ease-in-out infinite}
+@keyframes sh-shadow{0%,100%{transform:scaleX(.8)}50%{transform:scaleX(1.2)}}
+@keyframes sh-light{0%,100%{transform:translateX(14px)}50%{transform:translateX(-14px)}}
+@keyframes sh-ray{0%,100%{opacity:.35}50%{opacity:.9}}
+
+/* 画面の外にある図と、動きを減らす設定では止める */
+.figure-stage.is-paused .fig *{animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.fig *{animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><p class="wordmark">Bangeo WebXR Audit</p><p class="meta">WebXR機能の図解</p></div></header>
+<main class="wrap">
+<section class="verdict reveal">
+<p class="eyebrow">Bangeo WebXR Audit</p>
+<h1>WebXR機能の図解</h1>
+<p class="lead">WebXRで使える機能を、何ができるのか、ユーザーにどう見えるのかという視点でまとめた一覧です。</p>
+</section>
+<section id="catalog"><div class="groups"><div class="group">
+<h3 class="group-title">セッションの種類<span>体験をどこに表示するか。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-immersive-vr" viewBox="10 8 300 194" role="img" aria-label="没入型VR" xmlns="http://www.w3.org/2000/svg"><g class="vr-real"><path class="soft" d="M34 168H286M40 168V128H78V168M40 128l6-8h38l-6 8M84 120v40M262 168V104M250 104h24l-6-16h-12z"/></g>
+<ellipse class="hot thin vr-ground" cx="160" cy="168" rx="100" ry="14"/>
+<path class="hot vr-dome" pathLength="1" d="M60 168A100 100 0 0 1 260 168"/>
+<path class="hot thin vr-dome" pathLength="1" d="M78 112Q160 138 242 112"/>
+<g class="vr-obj" style="--i:0"><g class="cube"><polygon class="hot tint" points="93,127.5 102,132 102,123 93,118.5"/><polygon class="hot tint" points="111,127.5 102,132 102,123 111,118.5"/><polygon class="hot tint" points="102,123 111,118.5 102,114 93,118.5"/></g></g>
+<g class="vr-obj" style="--i:1"><polygon class="hot tint" points="216,118 230,118 223,104"/></g>
+<g class="vr-obj" style="--i:2"><circle class="hot tint" cx="204" cy="140" r="6"/></g>
+<g class="person"><circle class="ink paper" cx="160" cy="100" r="9"/><rect class="ink-fill" x="159" y="95" width="12" height="8" rx="3"/><rect class="ink paper" x="153" y="111" width="14" height="30" rx="7"/><path class="ink" d="M157 140L154 168M163 140L166 168"/></g></svg></div>
+<h4>没入型VR <code>immersive-vr</code></h4>
+<p class="summary">視界のすべてを仮想空間に置き換えるモードです。</p>
+<p class="experience">ヘッドセットをかぶると現実は見えなくなり、頭を動かした方向の仮想空間が見えます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-immersive-ar" viewBox="10 8 300 194" role="img" aria-label="没入型AR（パススルー）" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M34 168H286M186 132H276M194 132V168M268 132V168M256 132V112M248 112h16l-4-12h-8z"/>
+<path class="ink dashed ar-gaze" d="M124 98L202 116"/>
+<g class="ar-pop"><g class="cube"><polygon class="hot tint" points="205,125.5 218,132 218,119 205,112.5"/><polygon class="hot tint" points="231,125.5 218,132 218,119 231,112.5"/><polygon class="hot tint" points="218,119 231,112.5 218,106 205,112.5"/></g></g>
+<text x="250" y="92" class="">現実</text>
+<text x="196" y="92" class="lbl-hot ar-gaze">仮想</text>
+<g class="person"><circle class="ink paper" cx="110" cy="100" r="9"/><rect class="ink-fill" x="109" y="95" width="12" height="8" rx="3"/><rect class="ink paper" x="103" y="111" width="14" height="30" rx="7"/><path class="ink" d="M107 140L104 168M113 140L116 168"/></g></svg></div>
+<h4>没入型AR（パススルー） <code>immersive-ar</code></h4>
+<p class="summary">現実の風景の上に3Dを重ねて表示するモードです。</p>
+<p class="experience">自分の部屋が見えたまま、そこに仮想の物体が置かれて見えます。背景を塗りつぶすと現実は見えなくなります。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-inline" viewBox="10 8 300 194" role="img" aria-label="インライン" xmlns="http://www.w3.org/2000/svg"><rect class="soft paper" x="56" y="24" width="208" height="152" rx="12"/>
+<rect class="wash-fill" x="74" y="40" width="92" height="7" rx="3.5"/>
+<rect class="wash-fill" x="74" y="54" width="140" height="5" rx="2.5"/>
+<rect class="tint" x="74" y="68" width="172" height="76" rx="8"/>
+<g class="in-spin"><g class="cube"><polygon class="hot tint" points="140,118 160,128 160,108 140,98"/><polygon class="hot tint" points="180,118 160,128 160,108 180,98"/><polygon class="hot tint" points="160,108 180,98 160,88 140,98"/></g></g>
+<rect class="wash-fill" x="74" y="154" width="120" height="5" rx="2.5"/>
+<rect class="wash-fill" x="74" y="164" width="84" height="5" rx="2.5"/></svg></div>
+<h4>インライン <code>inline</code></h4>
+<p class="summary">没入せず、ウェブページの中に3Dを表示するモードです。</p>
+<p class="experience">ページの一部として3Dが表示されます。ヘッドセットに入る前の表示や、対応していない端末での表示にあたります。</p>
+</article></div>
+</div>
+<div class="group">
+<h3 class="group-title">位置の基準（参照空間）<span>3D空間の原点 (0, 0, 0) を現実のどこに置くか。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-local-floor" viewBox="10 8 300 194" role="img" aria-label="床を基準にする" xmlns="http://www.w3.org/2000/svg"><polygon class="soft wash" points="40,168 160,140 280,168 160,196"/>
+<ellipse class="hot pulse" cx="160" cy="168" rx="18" ry="6"/>
+<circle class="hot-fill" cx="160" cy="168" r="3"/>
+<path class="hot lf-ruler" pathLength="1" d="M210 168V100"/>
+<path class="hot" d="M204 168h12M204 100h12"/>
+<path class="ink dashed lf-eye" d="M172 100h30"/>
+<text x="222" y="172" class="lbl-hot">y = 0</text>
+<text x="222" y="104" class="lf-eye">目の高さ</text>
+<g class="person"><circle class="ink paper" cx="160" cy="100" r="9"/><rect class="ink-fill" x="159" y="95" width="12" height="8" rx="3"/><rect class="ink paper" x="153" y="111" width="14" height="30" rx="7"/><path class="ink" d="M157 140L154 168M163 140L166 168"/></g></svg></div>
+<h4>床を基準にする <code>local-floor</code></h4>
+<p class="summary">足元の床を高さ0とする基準です。Three.jsの既定です。</p>
+<p class="experience">立った姿勢の体験向けです。y = 0 に置いた床が現実の床と重なり、ユーザーの身長どおりの目線になります。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-local" viewBox="10 8 300 194" role="img" aria-label="開始時の視点を基準にする" xmlns="http://www.w3.org/2000/svg"><path class="soft dashed" d="M52 168H268"/>
+<path class="soft" d="M136 142h30M141 142v26M161 142v26"/>
+<path class="ink" d="M150 138h22v30"/>
+<rect class="ink paper" x="143" y="109" width="14" height="30" rx="7"/>
+<g class="lo-head"><circle class="ink paper" cx="150" cy="98" r="9"/><rect class="ink-fill" x="149" y="93" width="12" height="8" rx="3"/></g>
+<circle class="hot pulse" cx="150" cy="98" r="15"/>
+<path class="hot" d="M141 98h18M150 89v18"/>
+<text x="172" y="82" class="lbl-hot">原点 = 開始時の頭の位置</text>
+<text x="190" y="186" class="">床の高さは不明</text></svg></div>
+<h4>開始時の視点を基準にする <code>local</code></h4>
+<p class="summary">セッションを始めた瞬間の頭の位置を原点とする基準です。</p>
+<p class="experience">座ったまま、その場で見回す体験向けです。床の高さは分からないので、物は目線を基準に置きます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-bounded-floor" viewBox="10 8 300 194" role="img" aria-label="境界の中を歩く" xmlns="http://www.w3.org/2000/svg"><polygon class="soft wash" points="40,168 160,140 280,168 160,196"/>
+<path class="hot thin bf-wall-l" d="M74 166V124M92 184V142M74 124l18 18M74 145l18 18"/>
+<path class="hot thin bf-wall-r" d="M246 152V110M262 172V130M246 110l16 20M246 131l16 20"/>
+<polygon class="hot dashed tint" points="74,166 150,146 246,152 262,172 178,190 92,184"/>
+<g class="bf-walk"><g class="person"><circle class="ink paper" cx="160" cy="102" r="9"/><rect class="ink-fill" x="159" y="97" width="12" height="8" rx="3"/><rect class="ink paper" x="153" y="113" width="14" height="30" rx="7"/><path class="ink" d="M157 142L154 170M163 142L166 170"/></g></g></svg></div>
+<h4>境界の中を歩く <code>bounded-floor</code></h4>
+<p class="summary">ユーザーが設定した安全な範囲（境界）の中を歩き回る体験のための基準です。</p>
+<p class="experience">部屋の中を実際に歩いて移動します。アプリは境界の形を取得でき、その内側に体験を収められます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-unbounded" viewBox="10 8 300 194" role="img" aria-label="境界なしで歩く" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M20 168H300"/>
+<path class="soft ub-dash" d="M20 181H300"/>
+<g class="ub-pass"><path class="soft" d="M250 168V140M238 140a12 14 0 1 1 24 0zM350 168V118h26v50"/></g>
+<path class="hot dashed ub-trail" d="M30 168H150"/>
+<g class="ub-origin"><ellipse class="hot" cx="150" cy="168" rx="12" ry="4"/><circle class="hot-fill" cx="150" cy="168" r="3"/></g>
+<g class="ub-bob"><g class="person"><circle class="ink paper" cx="160" cy="100" r="9"/><rect class="ink-fill" x="159" y="95" width="12" height="8" rx="3"/><rect class="ink paper" x="153" y="111" width="14" height="30" rx="7"/><path class="ink" d="M157 140L154 168M163 140L166 168"/></g></g></svg></div>
+<h4>境界なしで歩く <code>unbounded</code></h4>
+<p class="summary">決まった範囲を持たず、広い場所を歩き回る体験のための基準です。</p>
+<p class="experience">部屋をまたいだり屋外を歩いたりしながら使います。原点から離れるほど、位置の基準は少しずつ補正されます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-viewer" viewBox="10 8 300 194" role="img" aria-label="頭に固定する" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M34 168H286"/>
+<rect class="ink paper" x="113" y="111" width="14" height="30" rx="7"/>
+<path class="ink" d="M117 140l-3 28M123 140l3 28"/>
+<g class="vw-look"><path class="ink dashed" d="M134 100h40"/><rect class="hot tint" x="176" y="86" width="46" height="28" rx="6"/><path class="hot thin" d="M184 96h30M184 104h20"/><circle class="ink paper" cx="120" cy="100" r="9"/><rect class="ink-fill" x="119" y="95" width="12" height="8" rx="3"/></g>
+<text x="160" y="190" class="mid">頭と一緒に動く</text></svg></div>
+<h4>頭に固定する <code>viewer</code></h4>
+<p class="summary">ユーザーの頭（端末）そのものを原点とする基準です。</p>
+<p class="experience">この基準に置いた物は、頭を動かしても常に視界の同じ位置に付いてきます。ARで視線の先を調べるときにも使います。</p>
+</article></div>
+</div>
+<div class="group">
+<h3 class="group-title">操作の方法<span>ユーザーが何を使って操作するか。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-controllers" viewBox="10 8 300 194" role="img" aria-label="コントローラー" xmlns="http://www.w3.org/2000/svg"><rect class="soft" x="212" y="118" width="48" height="48" rx="10"/>
+<rect class="ink paper ct-target" x="212" y="60" width="48" height="48" rx="10"/>
+<path class="hot ct-check" d="M226 84l7 7 14-15"/>
+<circle class="hot ct-ripple" cx="236" cy="84" r="10"/>
+<g class="ct-aim"><path class="hot" d="M90 118L236 84"/><circle class="ink paper" cx="78" cy="128" r="13"/><rect class="ink paper" x="70" y="136" width="14" height="34" rx="7" transform="rotate(22 77 153)"/><rect class="ct-trigger" x="86" y="141" width="5" height="11" rx="2.5" transform="rotate(22 77 153)"/></g>
+<text x="236" y="50" class="lbl-hot mid ct-check">select</text></svg></div>
+<h4>コントローラー <code>getController()</code></h4>
+<p class="summary">手に持ったコントローラーの位置と向きを追跡し、ボタンで操作します。</p>
+<p class="experience">コントローラーから伸びるレイで対象を指し、引き金を引くと選択（select）、握ると掴む（squeeze）になります。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-hand-tracking" viewBox="10 8 300 194" role="img" aria-label="ハンドトラッキング" xmlns="http://www.w3.org/2000/svg"><g class="ht-hand"><path class="ink" d="M108 172L84 146L68 134L58 120L52 108M108 172L100 144L92 116L88 94L86 78L85 64M108 172L108 141L108 110L108 86L108 68L108 52M108 172L116 143L124 114L128 90L130 74L131 60M108 172L123 148L138 124L146 104L150 92L153 80"/><path class="ink" d="M92 116L108 110L124 114L138 124"/><circle class="hot-fill ht-joint" cx="108" cy="172" r="2.8" style="--i:0"/><circle class="hot-fill ht-joint" cx="84" cy="146" r="2.8" style="--i:1"/><circle class="hot-fill ht-joint" cx="68" cy="134" r="2.8" style="--i:2"/><circle class="hot-fill ht-joint" cx="58" cy="120" r="2.8" style="--i:3"/><circle class="hot-fill ht-joint" cx="52" cy="108" r="2.8" style="--i:4"/><circle class="hot-fill ht-joint" cx="100" cy="144" r="2.8" style="--i:1"/><circle class="hot-fill ht-joint" cx="92" cy="116" r="2.8" style="--i:2"/><circle class="hot-fill ht-joint" cx="88" cy="94" r="2.8" style="--i:3"/><circle class="hot-fill ht-joint" cx="86" cy="78" r="2.8" style="--i:4"/><circle class="hot-fill ht-joint" cx="85" cy="64" r="2.8" style="--i:5"/><circle class="hot-fill ht-joint" cx="108" cy="141" r="2.8" style="--i:1"/><circle class="hot-fill ht-joint" cx="108" cy="110" r="2.8" style="--i:2"/><circle class="hot-fill ht-joint" cx="108" cy="86" r="2.8" style="--i:3"/><circle class="hot-fill ht-joint" cx="108" cy="68" r="2.8" style="--i:4"/><circle class="hot-fill ht-joint" cx="108" cy="52" r="2.8" style="--i:5"/><circle class="hot-fill ht-joint" cx="116" cy="143" r="2.8" style="--i:1"/><circle class="hot-fill ht-joint" cx="124" cy="114" r="2.8" style="--i:2"/><circle class="hot-fill ht-joint" cx="128" cy="90" r="2.8" style="--i:3"/><circle class="hot-fill ht-joint" cx="130" cy="74" r="2.8" style="--i:4"/><circle class="hot-fill ht-joint" cx="131" cy="60" r="2.8" style="--i:5"/><circle class="hot-fill ht-joint" cx="123" cy="148" r="2.8" style="--i:1"/><circle class="hot-fill ht-joint" cx="138" cy="124" r="2.8" style="--i:2"/><circle class="hot-fill ht-joint" cx="146" cy="104" r="2.8" style="--i:3"/><circle class="hot-fill ht-joint" cx="150" cy="92" r="2.8" style="--i:4"/><circle class="hot-fill ht-joint" cx="153" cy="80" r="2.8" style="--i:5"/></g>
+<g class="ht-pinch"><g class="ht-index"><path class="ink thick" d="M196 38L224 55"/><path class="finger-in" d="M196 38L224 55"/><circle class="hot-fill" cx="224" cy="55" r="2.6"/></g><g class="ht-thumb"><path class="ink thick" d="M196 86L224 69"/><path class="finger-in" d="M196 86L224 69"/><circle class="hot-fill" cx="224" cy="69" r="2.6"/></g><circle class="hot ht-ripple" cx="230" cy="62" r="8"/></g>
+<text x="252" y="58" class="">つまむ</text>
+<text x="252" y="72" class="lbl-hot">= select</text>
+<rect class="ink paper ht-button" x="238" y="128" width="52" height="24" rx="8"/>
+<g class="ht-poke"><path class="ink thick" d="M186 151L222 141"/><path class="finger-in" d="M186 151L222 141"/><circle class="hot-fill" cx="222" cy="141" r="2.6"/></g>
+<text x="264" y="172" class="mid">直接押す</text></svg></div>
+<h4>ハンドトラッキング <code>hand-tracking</code></h4>
+<p class="summary">コントローラーを持たずに、手と指の関節（片手25か所）の位置を取得します。</p>
+<p class="experience">自分の手がそのまま見え、親指と人差し指をつまむと選択になります。ボタンを指で直接押すこともできます。</p>
+</article></div>
+</div>
+<div class="group">
+<h3 class="group-title">現実空間の理解<span>部屋の形や面を知り、現実に合わせて3Dを置く。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-plane-detection" viewBox="10 8 300 194" role="img" aria-label="平面の検出（ルームキャプチャー）" xmlns="http://www.w3.org/2000/svg"><polygon class="soft" points="40,150 160,104 160,34 40,80"/>
+<polygon class="soft" points="160,104 280,150 280,80 160,34"/>
+<polygon class="soft" points="40,150 160,104 280,150 160,196"/>
+<polygon class="hot tint pd-plane" style="--i:0" points="40,150 160,104 160,34 40,80"/>
+<polygon class="hot tint pd-plane" style="--i:1" points="40,150 160,104 280,150 160,196"/>
+<polygon class="hot tint pd-plane" style="--i:3" points="160,104 280,150 280,80 160,34"/>
+<path class="soft paper" d="M160 150l30 11.5v16l-30-11.5zM220 150l-30 11.5v16l30-11.5z"/>
+<polygon class="soft paper" points="160,150 190,138.5 220,150 190,161.5"/>
+<polygon class="hot tint pd-plane" style="--i:2" points="160,150 190,138.5 220,150 190,161.5"/>
+<text x="84" y="100" class="lbl-hot mid pd-plane pd-text">wall</text>
+<text x="112" y="172" class="lbl-hot mid pd-plane pd-text">floor</text>
+<text x="190" y="132" class="lbl-hot mid pd-plane pd-text">table</text>
+<rect class="pd-scan" x="38" y="28" width="3" height="170" rx="1.5"/></svg></div>
+<h4>平面の検出（ルームキャプチャー） <code>plane-detection</code></h4>
+<p class="summary">床・壁・机などの平面の位置と形を取得します。</p>
+<p class="experience">ユーザーが事前に部屋をスキャン（スペース設定）した結果が、平面としてアプリに渡ります。未設定なら initiateRoomCapture() でスキャンを促せます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-mesh-detection" viewBox="10 8 300 194" role="img" aria-label="メッシュの検出" xmlns="http://www.w3.org/2000/svg"><path class="soft wash" d="M70 150Q70 96 110 96H210Q250 96 250 150V168H70z"/>
+<path class="hot thin md-mesh" pathLength="1" d="M110 96L76 124L120 126L110 96L160 96L120 126L160 124L160 96L210 96L160 124L200 126L210 96L244 124L200 126M76 124L70 150L110 152L76 124M120 126L110 152L160 150L120 126M160 124L160 150L210 152L160 124M200 126L210 152L250 150L244 124M70 150L70 168L130 168L110 152L70 168M130 168L160 150L190 168L130 168M190 168L210 152L250 168L190 168M250 150L250 168"/>
+<circle class="hot-fill md-dot" cx="110" cy="96" r="2"/><circle class="hot-fill md-dot" cx="160" cy="96" r="2"/><circle class="hot-fill md-dot" cx="210" cy="96" r="2"/><circle class="hot-fill md-dot" cx="76" cy="124" r="2"/><circle class="hot-fill md-dot" cx="120" cy="126" r="2"/><circle class="hot-fill md-dot" cx="160" cy="124" r="2"/><circle class="hot-fill md-dot" cx="200" cy="126" r="2"/><circle class="hot-fill md-dot" cx="244" cy="124" r="2"/><circle class="hot-fill md-dot" cx="70" cy="150" r="2"/><circle class="hot-fill md-dot" cx="110" cy="152" r="2"/><circle class="hot-fill md-dot" cx="160" cy="150" r="2"/><circle class="hot-fill md-dot" cx="210" cy="152" r="2"/><circle class="hot-fill md-dot" cx="250" cy="150" r="2"/><circle class="hot-fill md-dot" cx="70" cy="168" r="2"/><circle class="hot-fill md-dot" cx="130" cy="168" r="2"/><circle class="hot-fill md-dot" cx="190" cy="168" r="2"/><circle class="hot-fill md-dot" cx="250" cy="168" r="2"/>
+<circle class="ink paper md-ball" cx="160" cy="88" r="8"/></svg></div>
+<h4>メッシュの検出 <code>mesh-detection</code></h4>
+<p class="summary">部屋や家具の形を、三角形の集まり（メッシュ）として取得します。</p>
+<p class="experience">平面では表せない凹凸のある形も分かるので、仮想のボールが家具に当たって跳ね返るような表現ができます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-hit-test" viewBox="10 8 300 194" role="img" aria-label="ヒットテスト" xmlns="http://www.w3.org/2000/svg"><polygon class="soft wash" points="40,168 160,140 280,168 160,196"/>
+<path class="hot dashed ht-ray" pathLength="1" d="M98 100L214 172"/>
+<g class="hit-reticle"><ellipse class="hot" cx="214" cy="172" rx="18" ry="6"/><circle class="hot-fill" cx="214" cy="172" r="2.5"/></g>
+<g class="hit-place"><g class="cube"><polygon class="hot tint" points="202,166 214,172 214,160 202,154"/><polygon class="hot tint" points="226,166 214,172 214,160 226,154"/><polygon class="hot tint" points="214,160 226,154 214,148 202,154"/></g></g>
+<g class="person"><circle class="ink paper" cx="86" cy="100" r="9"/><rect class="ink-fill" x="85" y="95" width="12" height="8" rx="3"/><rect class="ink paper" x="79" y="111" width="14" height="30" rx="7"/><path class="ink" d="M83 140L80 168M89 140L92 168"/></g></svg></div>
+<h4>ヒットテスト <code>hit-test</code></h4>
+<p class="summary">視線やコントローラーから伸ばしたレイが、現実の面のどこに当たるかを調べます。</p>
+<p class="experience">床や机の上に目印が表示され、タップや選択でその位置に物を置けます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-anchors" viewBox="10 8 300 194" role="img" aria-label="アンカー" xmlns="http://www.w3.org/2000/svg"><g class="an-drift"><path class="soft thin" d="M40 60H280M40 84H280M40 108H280M60 44V124M110 44V124M160 44V124M210 44V124M260 44V124"/><g><g class="cube"><polygon class="ink dashed paper" points="192,126 204,132 204,120 192,114"/><polygon class="ink dashed paper" points="216,126 204,132 204,120 216,114"/><polygon class="ink dashed paper" points="204,120 216,114 204,108 192,114"/></g></g></g>
+<path class="soft" d="M66 132H254M78 132V168M242 132V168"/>
+<ellipse class="hot pulse" cx="116" cy="133" rx="20" ry="5"/>
+<g class="cube"><polygon class="hot tint" points="104,126 116,132 116,120 104,114"/><polygon class="hot tint" points="128,126 116,132 116,120 128,114"/><polygon class="hot tint" points="116,120 128,114 116,108 104,114"/></g>
+<text x="116" y="156" class="lbl-hot mid">アンカーあり</text>
+<text x="204" y="156" class="mid">アンカーなし</text>
+<text x="160" y="186" class="mid">空間の認識が補正されても動かない</text></svg></div>
+<h4>アンカー <code>anchors</code></h4>
+<p class="summary">現実空間の特定の位置に目印を固定し、仮想の物体をその場所に留めます。</p>
+<p class="experience">置いた物が、歩き回って戻ってきても同じ場所にあります。端末が空間の認識を補正しても、位置がずれません。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-depth-sensing" viewBox="10 8 300 194" role="img" aria-label="深度の取得" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M24 168H146M174 168H296"/>
+<rect class="soft wash" x="72" y="64" width="26" height="104" rx="4"/>
+<circle class="hot-fill ds-ball" cx="46" cy="128" r="12"/>
+<circle class="hot-fill ds-ball" cx="196" cy="128" r="12"/>
+<rect class="soft wash" x="222" y="64" width="26" height="104" rx="4"/>
+<text x="85" y="190" class="mid">なし: 手前に描かれる</text>
+<text x="235" y="190" class="lbl-hot mid">あり: 後ろに隠れる</text></svg></div>
+<h4>深度の取得 <code>depth-sensing</code></h4>
+<p class="summary">現実の物までの距離（奥行き）を取得します。</p>
+<p class="experience">仮想の物体が現実の物の後ろに回ると、正しく隠れて見えます。これがないと、常に手前に描かれて浮いて見えます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-light-estimation" viewBox="10 8 300 194" role="img" aria-label="照明の推定" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M34 168H286"/>
+<ellipse class="le-shadow" cx="160" cy="168" rx="36" ry="6"/>
+<circle class="hot tint" cx="160" cy="132" r="32"/>
+<ellipse class="le-glint" cx="160" cy="116" rx="10" ry="7"/>
+<g class="le-light"><circle class="ink paper" cx="160" cy="42" r="9"/><path class="ink" d="M160 26v-6M160 58v6M144 42h-6M176 42h6M149 31l-4-4M171 31l4-4M149 53l-4 4M171 53l4 4"/></g>
+<text x="160" y="192" class="mid">陰影と影が現実の照明に揃う</text></svg></div>
+<h4>照明の推定 <code>light-estimation</code></h4>
+<p class="summary">現実の照明の向きと明るさを推定します。</p>
+<p class="experience">仮想の物体の陰影と影の向きが、部屋の照明と揃います。</p>
+</article></div>
+</div>
+<div class="group">
+<h3 class="group-title">表示<span>3D以外の要素をどう重ねるか。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-dom-overlay" viewBox="10 8 300 194" role="img" aria-label="DOMオーバーレイ" xmlns="http://www.w3.org/2000/svg"><rect class="ink paper" x="104" y="14" width="112" height="172" rx="14"/>
+<g class="do-scene"><path class="soft" d="M120 132H200M130 132v22M190 132v22"/><g class="cube"><polygon class="hot tint" points="146,125 160,132 160,118 146,111"/><polygon class="hot tint" points="174,125 160,132 160,118 174,111"/><polygon class="hot tint" points="160,118 174,111 160,104 146,111"/></g></g>
+<rect class="wash-fill" x="118" y="28" width="56" height="12" rx="6"/>
+<g class="do-button"><rect class="ink-fill" x="124" y="152" width="72" height="22" rx="11"/><rect class="paper" x="142" y="161" width="36" height="4" rx="2"/></g>
+<circle class="hot do-tap" cx="160" cy="163" r="9"/>
+<path class="ink dashed" d="M198 163h28M176 108h50"/>
+<text x="232" y="167" class="">HTML</text>
+<text x="232" y="112" class="lbl-hot">3D</text></svg></div>
+<h4>DOMオーバーレイ <code>dom-overlay</code></h4>
+<p class="summary">ARの表示の上に、HTMLの要素を重ねて表示します。</p>
+<p class="experience">スマートフォンのARで、カメラ映像の上にボタンや説明文が表示され、タップで操作できます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-layers" viewBox="10 8 300 194" role="img" aria-label="レイヤー" xmlns="http://www.w3.org/2000/svg"><rect class="soft wash" x="34" y="44" width="116" height="96" rx="10"/>
+<g class="ly-blur"><path class="ink thick" d="M52 72h80M52 92h64M52 112h72"/></g>
+<g class="ly-front"><rect class="hot paper" x="170" y="44" width="116" height="96" rx="10"/><path class="ink" d="M188 72h80M188 92h64M188 112h72"/></g>
+<text x="92" y="164" class="mid">3D描画の中の文字</text>
+<text x="228" y="164" class="lbl-hot mid">レイヤーの文字</text></svg></div>
+<h4>レイヤー <code>layers</code></h4>
+<p class="summary">文字や動画を、3Dの描画とは別の層としてシステムに合成させます。</p>
+<p class="experience">パネルの文字や動画が、3Dの中に描くよりもくっきり見えます。</p>
+</article></div>
+</div>
+<div class="group">
+<h3 class="group-title">描画の設定<span>見た目と負荷を左右する設定。</span></h3>
+<div class="cards"><article class="card">
+<div class="figure-stage"><svg class="fig fig-postprocessing" viewBox="10 8 300 194" role="img" aria-label="ポストエフェクト" xmlns="http://www.w3.org/2000/svg"><rect class="ink paper" x="30" y="58" width="46" height="32" rx="6"/>
+<rect class="ink paper" x="30" y="98" width="46" height="32" rx="6"/>
+<text x="53" y="78" class="mid">L</text>
+<text x="53" y="118" class="mid">R</text>
+<path class="ink" d="M84 94h18m-6-6l6 6-6 6"/>
+<g class="pp-pass" style="--i:0"><rect x="112" y="74" width="46" height="40" rx="8"/><text x="135" y="98" class="lbl-hot mid">1</text></g>
+<g class="pp-pass" style="--i:1"><rect x="168" y="74" width="46" height="40" rx="8"/><text x="191" y="98" class="lbl-hot mid">2</text></g>
+<g class="pp-pass" style="--i:2"><rect x="224" y="74" width="46" height="40" rx="8"/><text x="247" y="98" class="lbl-hot mid">3</text></g>
+<text x="191" y="60" class="mid">効果の数だけ、画面全体を描き直す</text>
+<rect class="wash-fill" x="30" y="150" width="260" height="12" rx="6"/>
+<rect class="hot-fill pp-bar" x="30" y="150" width="260" height="12" rx="6"/>
+<path class="ink dashed" d="M196 140v32"/>
+<text x="196" y="188" class="mid">1フレームに使える時間</text></svg></div>
+<h4>ポストエフェクト <code>EffectComposer</code></h4>
+<p class="summary">描き終えた画面全体に、発光やぼかしなどの加工を重ねる処理です。XRでは基本的に避けます。</p>
+<p class="experience">XRでは左右の目のぶんを描いたうえで、効果の数だけ画面全体を描き直します。1フレームの時間に収まらなくなり、映像がカクついて酔いやすくなります。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-antialias" viewBox="10 8 300 194" role="img" aria-label="アンチエイリアス" xmlns="http://www.w3.org/2000/svg"><polygon class="ink-fill aa-jag" points="40,150 40,138 52,138 52,126 64,126 64,114 76,114 76,102 88,102 88,90 100,90 100,78 112,78 112,66 124,66 124,150"/>
+<polygon class="ink-fill" points="196,150 280,66 280,150"/>
+<path class="hot" d="M196 150L280 66"/>
+<text x="82" y="176" class="mid">無効: ギザギザ</text>
+<text x="238" y="176" class="lbl-hot mid">有効: なめらか</text></svg></div>
+<h4>アンチエイリアス <code>antialias: true</code></h4>
+<p class="summary">輪郭のギザギザをなめらかにする設定です。</p>
+<p class="experience">無効だと、頭を少し動かすだけで輪郭がちらついて見えます。ヘッドセットでは特に目立ちます。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-foveation" viewBox="10 8 300 194" role="img" aria-label="固定中心窩レンダリング" xmlns="http://www.w3.org/2000/svg"><rect class="soft paper" x="40" y="30" width="240" height="130" rx="12"/>
+<path class="soft thin" d="M80 30V160M120 30V160M160 30V160M200 30V160M240 30V160M40 62H280M40 95H280M40 128H280"/>
+<g class="fv-center"><rect class="hot paper" x="115" y="65" width="90" height="60" rx="6"/><path class="hot thin" d="M125 65V125M135 65V125M145 65V125M155 65V125M165 65V125M175 65V125M185 65V125M195 65V125M115 75H205M115 85H205M115 95H205M115 105H205M115 115H205"/></g>
+<circle class="hot fv-ring" cx="160" cy="95" r="34"/>
+<text x="160" y="182" class="mid">中央はくっきり、周辺は粗く</text></svg></div>
+<h4>固定中心窩レンダリング <code>setFoveation()</code></h4>
+<p class="summary">視野の中央はそのまま、周辺だけ解像度を下げて負荷を減らす機能です。</p>
+<p class="experience">正面はくっきり見え、視野の端が少し粗くなります。端に細かい文字を置くと読みにくくなります。</p>
+</article>
+<article class="card">
+<div class="figure-stage"><svg class="fig fig-shadows" viewBox="10 8 300 194" role="img" aria-label="リアルタイムシャドウ" xmlns="http://www.w3.org/2000/svg"><path class="soft" d="M34 150H286"/>
+<polygon class="sh-shadow" points="170,150 188,141 252,150 234,159"/>
+<path class="ink dashed sh-ray" d="M80 56L170 114M80 56L250 150"/>
+<g class="cube"><polygon class="hot tint" points="152,141 170,150 170,132 152,123"/><polygon class="hot tint" points="188,141 170,150 170,132 188,123"/><polygon class="hot tint" points="170,132 188,123 170,114 152,123"/></g>
+<g class="sh-light"><circle class="ink paper" cx="70" cy="48" r="9"/><path class="ink" d="M70 32v-6M70 64v6M54 48h-6M86 48h6M59 37l-4-4M81 37l4-4M59 59l-4 4M81 59l4 4"/></g>
+<text x="160" y="186" class="mid">ライトから見て、もう一度描く</text></svg></div>
+<h4>リアルタイムシャドウ <code>shadowMap.enabled</code></h4>
+<p class="summary">ライトの位置からシーンをもう一度描いて、影を作る処理です。</p>
+<p class="experience">物が床に落とす影で、位置関係がつかみやすくなります。そのぶん描画の量が増えます。</p>
+</article></div>
+</div></div></section>
+</main>
+<footer><div class="wrap"><div><strong>根拠にした資料</strong><ul><li><a href="https://developers.meta.com/horizon/documentation/unity/unity-perf/" rel="noreferrer">https://developers.meta.com/horizon/documentation/unity/unity-perf/</a></li><li><a href="https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/" rel="noreferrer">https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/</a></li><li><a href="https://developers.meta.com/horizon/design/display/" rel="noreferrer">https://developers.meta.com/horizon/design/display/</a></li><li><a href="https://developers.meta.com/horizon/design/comfort/" rel="noreferrer">https://developers.meta.com/horizon/design/comfort/</a></li><li><a href="https://developers.meta.com/horizon/documentation/web/webxr-mixed-reality/" rel="noreferrer">https://developers.meta.com/horizon/documentation/web/webxr-mixed-reality/</a></li><li><a href="https://www.ryanhinojosa.com/2018/01/08/device-independent/" rel="noreferrer">https://www.ryanhinojosa.com/2018/01/08/device-independent/</a></li></ul></div><p>生成: Bangeo WebXR Audit 0.1.0</p></div></footer>
+<script>(function(){
+var stages=document.querySelectorAll('.figure-stage');
+if('IntersectionObserver' in window){
+var io=new IntersectionObserver(function(entries){entries.forEach(function(e){e.target.classList.toggle('is-paused',!e.isIntersecting);});},{rootMargin:'120px'});
+stages.forEach(function(s){io.observe(s);});
+}
+var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if(!reduce){
+document.querySelectorAll('[data-count]').forEach(function(el){
+var to=Number(el.getAttribute('data-count'));if(!to)return;
+var start=performance.now();el.textContent='0';
+(function tick(now){var p=Math.min(1,(now-start)/520);el.textContent=String(Math.round(to*(1-Math.pow(1-p,3))));if(p<1)requestAnimationFrame(tick);})(start);
+});
+}
+document.querySelectorAll('[data-copy]').forEach(function(button){
+var label=button.textContent;
+button.addEventListener('click',function(){
+var text=button.getAttribute('data-copy');
+var done=function(message){button.textContent=message;button.disabled=true;setTimeout(function(){button.textContent=label;button.disabled=false;},1600);};
+var fallback=function(){var code=button.parentNode.querySelector('code');var range=document.createRange();range.selectNodeContents(code);var selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);done(button.getAttribute('data-fail'));};
+if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){done(button.getAttribute('data-done'));},fallback);}else{fallback();}
+});
+});
+})();</script>
+</body>
+</html>

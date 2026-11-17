@@ -15,6 +15,8 @@ export interface FeatureInfo {
 	group: FeatureGroup;
 	/** コードに書く名前 */
 	code: string;
+	/** React Three Fiberでコードに書く名前。なければ code と同じ。 */
+	codeR3F?: string;
 	name: L10n;
 	/** 結局何なのか */
 	summary: L10n;
@@ -22,6 +24,8 @@ export interface FeatureInfo {
 	experience: L10n;
 	/** Three.jsでどう有効にするか */
 	enable: L10n;
+	/** React Three Fiber（@react-three/xr v6）での書き方。なければ enable と同じ。 */
+	enableR3F?: L10n;
 	/** セッション開始時に機能として要求しないと使えないか */
 	needsRequest: boolean;
 }
@@ -80,6 +84,10 @@ export const FEATURES: FeatureInfo[] = [
 			"With the headset on, the real world disappears and the user sees the virtual world in whichever direction they turn.",
 		),
 		enable: l("VRButton.createButton(renderer)", "VRButton.createButton(renderer)"),
+		enableR3F: l(
+			"<button onClick={() => store.enterVR()}>",
+			"<button onClick={() => store.enterVR()}>",
+		),
 		needsRequest: false,
 	},
 	{
@@ -96,6 +104,10 @@ export const FEATURES: FeatureInfo[] = [
 			"The user keeps seeing their own room with virtual objects placed in it. Filling the background hides the real world.",
 		),
 		enable: l("ARButton.createButton(renderer)", "ARButton.createButton(renderer)"),
+		enableR3F: l(
+			"<button onClick={() => store.enterAR()}>",
+			"<button onClick={() => store.enterAR()}>",
+		),
 		needsRequest: false,
 	},
 	{
@@ -112,6 +124,7 @@ export const FEATURES: FeatureInfo[] = [
 			"The 3D view is part of the page. This is what users see before entering the headset, or on devices without immersive support.",
 		),
 		enable: l('navigator.xr.requestSession("inline")', 'navigator.xr.requestSession("inline")'),
+		enableR3F: l('store.enterXR("inline")', 'store.enterXR("inline")'),
 		needsRequest: false,
 	},
 	{
@@ -130,6 +143,10 @@ export const FEATURES: FeatureInfo[] = [
 		enable: l(
 			'既定で使われます。自分で requestSession を呼ぶ場合は optionalFeatures に "local-floor" が必要です。',
 			'Used by default. A manual requestSession call needs "local-floor" in optionalFeatures.',
+		),
+		enableR3F: l(
+			"@react-three/xr の既定です。必須の機能として自動で要求されます。",
+			"The @react-three/xr default. It is requested automatically as a required feature.",
 		),
 		needsRequest: true,
 	},
@@ -150,6 +167,10 @@ export const FEATURES: FeatureInfo[] = [
 			'renderer.xr.setReferenceSpaceType("local")',
 			'renderer.xr.setReferenceSpaceType("local")',
 		),
+		enableR3F: l(
+			'<XRSpace space="local"> の子に置いた物が、この基準に従います。',
+			'Content placed inside <XRSpace space="local"> follows this space.',
+		),
 		needsRequest: false,
 	},
 	{
@@ -169,6 +190,7 @@ export const FEATURES: FeatureInfo[] = [
 			'renderer.xr.setReferenceSpaceType("bounded-floor")',
 			'renderer.xr.setReferenceSpaceType("bounded-floor")',
 		),
+		enableR3F: l("createXRStore({ bounded: true })", "createXRStore({ bounded: true })"),
 		needsRequest: true,
 	},
 	{
@@ -188,6 +210,10 @@ export const FEATURES: FeatureInfo[] = [
 			'requiredFeatures に "unbounded" を指定し、setReferenceSpaceType("unbounded")',
 			'Request "unbounded" in requiredFeatures, then setReferenceSpaceType("unbounded")',
 		),
+		enableR3F: l(
+			'createXRStore({ bounded: false }) で要求し、<XRSpace space="unbounded"> で使います。',
+			'Request it with createXRStore({ bounded: false }) and use it through <XRSpace space="unbounded">.',
+		),
 		needsRequest: true,
 	},
 	{
@@ -204,12 +230,14 @@ export const FEATURES: FeatureInfo[] = [
 			"Content placed in this space follows the head and stays at the same spot in view. It is also used to cast a ray from the view in AR.",
 		),
 		enable: l('session.requestReferenceSpace("viewer")', 'session.requestReferenceSpace("viewer")'),
+		enableR3F: l('<XRSpace space="viewer">', '<XRSpace space="viewer">'),
 		needsRequest: false,
 	},
 	{
 		id: "controllers",
 		group: "input",
 		code: "getController()",
+		codeR3F: "controller",
 		name: l("コントローラー", "Controllers"),
 		summary: l(
 			"手に持ったコントローラーの位置と向きを追跡し、ボタンで操作します。",
@@ -220,6 +248,10 @@ export const FEATURES: FeatureInfo[] = [
 			"The user points at a target with a ray from the controller, pulls the trigger to select and grips to squeeze.",
 		),
 		enable: l("renderer.xr.getController(0)", "renderer.xr.getController(0)"),
+		enableR3F: l(
+			'既定でモデルとレイが表示され、メッシュの onClick などが届きます。ボタンやスティックは useXRInputSourceState("controller", "right") で読みます。',
+			'Models and rays are shown by default, and onClick and similar events on meshes arrive from them. Buttons and thumbsticks are read with useXRInputSourceState("controller", "right").',
+		),
 		needsRequest: false,
 	},
 	{
@@ -238,6 +270,10 @@ export const FEATURES: FeatureInfo[] = [
 		enable: l(
 			'optionalFeatures に "hand-tracking" を指定し、renderer.xr.getHand(0)',
 			'Request "hand-tracking" in optionalFeatures, then renderer.xr.getHand(0)',
+		),
+		enableR3F: l(
+			"既定で要求され、手のモデルも表示されます。createXRStore({ handTracking: false }) で外せます。",
+			"Requested by default, with hand models shown. createXRStore({ handTracking: false }) turns it off.",
 		),
 		needsRequest: true,
 	},
@@ -258,6 +294,10 @@ export const FEATURES: FeatureInfo[] = [
 			'optionalFeatures に "plane-detection" を指定し、frame.detectedPlanes を読む',
 			'Request "plane-detection" in optionalFeatures and read frame.detectedPlanes',
 		),
+		enableR3F: l(
+			"既定で要求されます。useXRPlanes() で平面を取得し、<XRPlaneModel> で形を表示します。",
+			"Requested by default. useXRPlanes() returns the planes and <XRPlaneModel> draws their shape.",
+		),
 		needsRequest: true,
 	},
 	{
@@ -276,6 +316,10 @@ export const FEATURES: FeatureInfo[] = [
 		enable: l(
 			'optionalFeatures に "mesh-detection" を指定し、frame.detectedMeshes を読む',
 			'Request "mesh-detection" in optionalFeatures and read frame.detectedMeshes',
+		),
+		enableR3F: l(
+			"既定で要求されます。useXRMeshes() でメッシュを取得し、<XRMeshModel> で形を表示します。",
+			"Requested by default. useXRMeshes() returns the meshes and <XRMeshModel> draws their shape.",
 		),
 		needsRequest: true,
 	},
@@ -296,6 +340,10 @@ export const FEATURES: FeatureInfo[] = [
 			'requiredFeatures に "hit-test" を指定し、session.requestHitTestSource()',
 			'Request "hit-test" in requiredFeatures, then session.requestHitTestSource()',
 		),
+		enableR3F: l(
+			"既定で要求されます。useXRHitTest() か <XRHitTest> で、レイが当たった位置を受け取ります。",
+			"Requested by default. useXRHitTest() or <XRHitTest> delivers where the ray hits.",
+		),
 		needsRequest: true,
 	},
 	{
@@ -315,6 +363,10 @@ export const FEATURES: FeatureInfo[] = [
 			'optionalFeatures に "anchors" を指定し、frame.createAnchor()',
 			'Request "anchors" in optionalFeatures, then frame.createAnchor()',
 		),
+		enableR3F: l(
+			"既定で要求されます。useXRAnchor() でアンカーを作ります。",
+			"Requested by default. useXRAnchor() creates an anchor.",
+		),
 		needsRequest: true,
 	},
 	{
@@ -333,6 +385,10 @@ export const FEATURES: FeatureInfo[] = [
 		enable: l(
 			'optionalFeatures に "depth-sensing" を指定し、depthSensing の設定を渡す',
 			'Request "depth-sensing" in optionalFeatures and pass a depthSensing configuration',
+		),
+		enableR3F: l(
+			"createXRStore({ depthSensing: true })。既定では要求されません。",
+			"createXRStore({ depthSensing: true }). It is not requested by default.",
 		),
 		needsRequest: true,
 	},
@@ -372,6 +428,10 @@ export const FEATURES: FeatureInfo[] = [
 			"ARButton が既定で要求します。domOverlay: { root } で重ねる要素を指定できます。",
 			"ARButton requests it by default. domOverlay: { root } chooses the element to overlay.",
 		),
+		enableR3F: l(
+			"既定で要求されます。<XRDomOverlay> の子に書いたHTMLが、ARの表示に重なります。",
+			"Requested by default. HTML written inside <XRDomOverlay> is overlaid on the AR view.",
+		),
 		needsRequest: true,
 	},
 	{
@@ -391,12 +451,17 @@ export const FEATURES: FeatureInfo[] = [
 			"VRButton と XRButton が既定で要求します。XRWebGLBinding でレイヤーを作ります。",
 			"VRButton and XRButton request it by default. Layers are created through XRWebGLBinding.",
 		),
+		enableR3F: l(
+			"既定で要求されます。<XRLayer> でレイヤーを作ります。",
+			"Requested by default. <XRLayer> creates a layer.",
+		),
 		needsRequest: true,
 	},
 	{
 		id: "postprocessing",
 		group: "render",
 		code: "EffectComposer",
+		codeR3F: "<EffectComposer>",
 		name: l("ポストエフェクト", "Post-processing"),
 		summary: l(
 			"描き終えた画面全体に、発光やぼかしなどの加工を重ねる処理です。XRでは基本的に避けます。",
@@ -409,6 +474,10 @@ export const FEATURES: FeatureInfo[] = [
 		enable: l(
 			"XRセッション中は composer.render() を使わず、renderer.render(scene, camera) で直接描画します。",
 			"During an XR session, render directly with renderer.render(scene, camera) instead of composer.render().",
+		),
+		enableR3F: l(
+			"XRセッション中は <EffectComposer> を描画しないようにします（セッションがないときだけ描画する）。",
+			"Do not render <EffectComposer> during an XR session (render it only when there is no session).",
 		),
 		needsRequest: false,
 	},
@@ -426,12 +495,17 @@ export const FEATURES: FeatureInfo[] = [
 			"Without it, edges shimmer with the slightest head movement. This is especially noticeable in a headset.",
 		),
 		enable: l("new WebGLRenderer({ antialias: true })", "new WebGLRenderer({ antialias: true })"),
+		enableR3F: l(
+			"React Three Fiberの既定で有効です。<Canvas gl={{ antialias: false }}> で無効になります。",
+			"On by default in React Three Fiber. <Canvas gl={{ antialias: false }}> turns it off.",
+		),
 		needsRequest: false,
 	},
 	{
 		id: "foveation",
 		group: "render",
 		code: "setFoveation()",
+		codeR3F: "foveation",
 		name: l("固定中心窩レンダリング", "Fixed foveated rendering"),
 		summary: l(
 			"視野の中央はそのまま、周辺だけ解像度を下げて負荷を減らす機能です。",
@@ -445,12 +519,17 @@ export const FEATURES: FeatureInfo[] = [
 			"renderer.xr.setFoveation(値)。0 で無効、1 で最も強くなります。",
 			"renderer.xr.setFoveation(value): 0 turns it off, 1 is the strongest.",
 		),
+		enableR3F: l(
+			"createXRStore({ foveation: 値 })。0 で無効、1 で最も強くなります。",
+			"createXRStore({ foveation: value }): 0 turns it off, 1 is the strongest.",
+		),
 		needsRequest: false,
 	},
 	{
 		id: "shadows",
 		group: "render",
 		code: "shadowMap.enabled",
+		codeR3F: "<Canvas shadows>",
 		name: l("リアルタイムシャドウ", "Real-time shadows"),
 		summary: l(
 			"ライトの位置からシーンをもう一度描いて、影を作る処理です。",
@@ -464,11 +543,20 @@ export const FEATURES: FeatureInfo[] = [
 			"renderer.shadowMap.enabled = true と light.castShadow = true",
 			"renderer.shadowMap.enabled = true and light.castShadow = true",
 		),
+		enableR3F: l(
+			"<Canvas shadows> と <directionalLight castShadow>",
+			"<Canvas shadows> and <directionalLight castShadow>",
+		),
 		needsRequest: false,
 	},
 ];
 
 export const FEATURE_BY_ID = new Map(FEATURES.map((feature) => [feature.id, feature]));
+
+/** その機能を、コードに書く名前で表したもの。React Three Fiberのプロジェクトではその書き方にする。 */
+export function featureCode(feature: FeatureInfo, r3f: boolean): string {
+	return r3f && feature.codeR3F ? feature.codeR3F : feature.code;
+}
 
 export const FEATURE_REFERENCES = {
 	mixedReality: "https://developers.meta.com/horizon/documentation/web/webxr-mixed-reality/",

@@ -28,17 +28,36 @@ export interface SourceRuleContext {
 	report(input: ReportInput): void;
 }
 
+/** 同じ検査を、別のフレームワークの言葉で見せるための名前と説明。 */
+export interface RuleVariant {
+	title?: L10n;
+	description?: L10n;
+}
+
 export interface SourceRule {
 	meta: RuleMeta;
+	/** React Three Fiberのプロジェクトで見せる名前と説明。検査の内容は同じ。 */
+	r3f?: RuleVariant;
+	/** React Three Fiberのプロジェクトだけで行う検査か。それ以外では結果に含めない。 */
+	r3fOnly?: boolean;
 	/** 検査対象がなければ、その理由を返す（スキップ扱いになる）。 */
 	run(context: SourceRuleContext): L10n | undefined;
 }
 
 export function defineRule(
-	meta: Omit<RuleMeta, "layer">,
+	definition: Omit<RuleMeta, "layer"> & { r3f?: RuleVariant; r3fOnly?: boolean },
 	run: (context: SourceRuleContext) => L10n | undefined,
 ): SourceRule {
-	return { meta: { ...meta, layer: "source" }, run };
+	const { r3f, r3fOnly, ...meta } = definition;
+	const rule: SourceRule = { meta: { ...meta, layer: "source" }, run };
+	if (r3f) rule.r3f = r3f;
+	if (r3fOnly) rule.r3fOnly = true;
+	return rule;
+}
+
+/** プロジェクトのフレームワークに合わせた名前と説明にする。 */
+export function metaFor(rule: SourceRule, project: ProjectModel): RuleMeta {
+	return project.usesR3F && rule.r3f ? { ...rule.meta, ...rule.r3f } : rule.meta;
 }
 
 export function runSourceRules(
@@ -48,6 +67,8 @@ export function runSourceRules(
 ): CheckResult[] {
 	const results: CheckResult[] = [];
 	for (const rule of rules) {
+		if (rule.r3fOnly && !project.usesR3F) continue;
+		const meta = metaFor(rule, project);
 		const findings: Finding[] = [];
 		const context: SourceRuleContext = {
 			project,
@@ -78,9 +99,7 @@ export function runSourceRules(
 				(a.location?.column ?? 0) - (b.location?.column ?? 0)
 			);
 		});
-		results.push(
-			toCheckResult(rule.meta, skipReason ? { findings: [], skipReason } : { findings }),
-		);
+		results.push(toCheckResult(meta, skipReason ? { findings: [], skipReason } : { findings }));
 	}
 	return results;
 }

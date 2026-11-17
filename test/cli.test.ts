@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { parseArgs, runCli } from "../src/cli/run.js";
 
 const example = fileURLToPath(new URL("../examples/broken-vr", import.meta.url));
+const exampleR3F = fileURLToPath(new URL("../examples/broken-r3f", import.meta.url));
 const temporary: string[] = [];
 
 function workdir(): string {
@@ -99,6 +100,42 @@ describe("監査の実行", () => {
 		const result = await run([directory, "--lang", "en"]);
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("No Three.js code was found");
+	});
+});
+
+describe("React Three Fiberのプロジェクト", () => {
+	it("R3F向けの名前のチェックリストと、構成のバージョンを出す", async () => {
+		const result = await run(["webxr", "audit", exampleR3F, "--lang", "en"]);
+		expect(result.code).toBe(1);
+		expect(result.stdout).toContain("React Three Fiber ^9.5.0 · @react-three/xr ^6.6.29");
+		expect(result.stdout).toContain("<XR> connects the XR session to the Canvas");
+		expect(result.stdout).toContain("13 issues found (3 errors, 10 warnings), 2 notes");
+		expect(result.stdout).not.toContain("not covered by the source checks");
+	});
+
+	it("--json にReact Three Fiberの情報を含める", async () => {
+		const json = JSON.parse((await run([exampleR3F, "--json", "--lang", "ja"])).stdout);
+		expect(json.three).toMatchObject({
+			detected: true,
+			reactThreeFiber: true,
+			fiberVersion: "^9.5.0",
+			reactXrVersion: "^6.6.29",
+		});
+		expect(json.summary).toMatchObject({ errors: 3, warnings: 10, infos: 2, fixable: 0 });
+		const connected = json.checks.find(
+			(check: { id: string }) => check.id === "session/xr-not-enabled",
+		);
+		expect(connected.title).toBe("<XR> でXRセッションをCanvasにつないでいる");
+		expect(connected.findings[0]).toMatchObject({ file: "App.jsx", line: 55, severity: "error" });
+	});
+
+	it("HTMLレポートは、R3Fでの書き方で機能を説明する", async () => {
+		const directory = workdir();
+		await run([exampleR3F, "--report", "report.html", "--lang", "ja"], directory);
+		const html = readFileSync(path.join(directory, "report.html"), "utf8");
+		expect(html).toContain("React Three Fiber ^9.5.0");
+		expect(html).toContain("&lt;button onClick={() =&gt; store.enterVR()}&gt;");
+		expect(html).toContain("XRセッション中は &lt;EffectComposer&gt; を描画しないようにします");
 	});
 });
 

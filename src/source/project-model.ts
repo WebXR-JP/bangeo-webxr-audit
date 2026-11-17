@@ -20,12 +20,17 @@ import {
 } from "./ast.js";
 import { FileModel } from "./file-model.js";
 import { parseSourceFile } from "./parse.js";
+import { R3FModel } from "./r3f.js";
 
 export interface ProjectEnvironment {
 	/** node_modules にある three のバージョン。なければ package.json の指定。 */
 	threeVersion?: string | null;
 	/** インストール済みの VRButton が既定で hand-tracking を要求するか。不明なら null。 */
 	vrButtonRequestsHandTracking?: boolean | null;
+	/** @react-three/fiber のバージョン。なければ package.json の指定。 */
+	fiberVersion?: string | null;
+	/** @react-three/xr のバージョン。なければ package.json の指定。 */
+	reactXrVersion?: string | null;
 }
 
 export type SessionMode = "immersive-vr" | "immersive-ar" | "inline" | "unknown";
@@ -51,7 +56,8 @@ export interface XrEntry {
 	init: SessionInit;
 }
 
-export type LoopKind = "setAnimationLoop" | "raf" | "xr-raf";
+/** useFrame はReact Three Fiberの毎フレームの処理。R3FがXRのフレームでも呼び出す。 */
+export type LoopKind = "setAnimationLoop" | "raf" | "xr-raf" | "useFrame";
 
 export interface LoopRoot {
 	fn: FunctionNode;
@@ -101,6 +107,13 @@ const DEFERRED_CALLEES = new Set([
 	"loadAsync",
 	"parse",
 	"observe",
+	// Reactのフック。渡した関数は、描画のあとや毎フレームなど別のタイミングで呼ばれる
+	"useFrame",
+	"useEffect",
+	"useLayoutEffect",
+	"useInsertionEffect",
+	"useCallback",
+	"useImperativeHandle",
 ]);
 
 const WINDOW_RAF = new Set([
@@ -157,16 +170,65 @@ export class ProjectModel {
 
 	// ---- 何を使っているか ----
 
+	/** Three.jsを使っているか。React Three FiberもThree.jsの上に作られているので含める。 */
 	get usesThree(): boolean {
-		return this.memo("usesThree", () => this.files.some((file) => file.usesThree()));
+		return this.memo(
+			"usesThree",
+			() => this.files.some((file) => file.usesThree()) || this.usesR3F,
+		);
+	}
+
+	/** React Three Fiber と @react-three/xr の使い方。 */
+	get r3f(): R3FModel {
+		return this.memo("r3f", () => new R3FModel(this));
 	}
 
 	get usesR3F(): boolean {
-		return this.memo("usesR3F", () =>
-			this.files.some((file) =>
-				file.usesModule((source) => /^@react-three\/(fiber|xr)/.test(source)),
-			),
+		return this.r3f.usesFiber || this.r3f.usesReactXr;
+	}
+
+	/**
+	 * レンダラーをReact Three Fiberの `<Canvas>` が管理しているか。
+	 * R3Fはセッションの開始に合わせて xr.enabled と描画ループを自分で切り替える。
+	 */
+	get rendererManagedByR3F(): boolean {
+		return this.r3f.canvases.length > 0;
+	}
+
+	/**
+	 * XRセッションを、React Three Fiberの `<Canvas>` だけで扱っているか。
+	 * このとき、素のThree.jsで別に作ったレンダラーやカメラ（プレビュー用など）はXRに関係しない。
+	 */
+	get xrOnlyOnR3F(): boolean {
+		return (
+			this.rendererManagedByR3F &&
+			this.r3f.usesReactXr &&
+			this.xrEnabledSites.length === 0 &&
+			this.setSessionCalls.length === 0 &&
+			!this.entries.some(
+				(entry) =>
+					entry.kind === "VRButton" || entry.kind === "ARButton" || entry.kind === "XRButton",
+			)
 		);
+	}
+
+	/**
+	 * そのループが、XRセッション中にも回るか。
+	 * XRをR3Fだけで扱う構成では、window.requestAnimationFrame のループは別のレンダラーのもので、
+	 * セッション中は止まっている。
+	 */
+	loopRunsInXr(reach: Reach): boolean {
+		if (!this.xrOnlyOnR3F) return true;
+		return (
+			reach.kinds.has("useFrame") ||
+			reach.kinds.has("setAnimationLoop") ||
+			reach.kinds.has("xr-raf")
+		);
+	}
+
+	/** `new WebGLRenderer()` や `new EffectComposer()` で作った、R3Fの管理外の描画先か。 */
+	isStandaloneRenderTarget(path: string | null): boolean {
+		return path !== null && (this.rendererPaths.has(path) || this.composerPaths.has(path));
 	}
 
 	/** `renderer.xr.enabled = true` の箇所。 */
@@ -335,26 +397,30 @@ export class ProjectModel {
 
 	get hasEntry(): boolean {
 		return (
-			this.entries.length > 0 || this.setSessionCalls.length > 0 || this.entryLibraries.length > 0
+			this.entries.length > 0 ||
+			this.setSessionCalls.length > 0 ||
+			this.entryLibraries.length > 0 ||
+			this.r3f.entries.length > 0
 		);
 	}
 
 	/** WebXRを使う意図がコードから読み取れるか。 */
 	get usesXr(): boolean {
-		return this.xrEnabled || this.hasEntry;
+		return this.xrEnabled || this.hasEntry || this.r3f.providers.length > 0;
 	}
 
 	get modes(): Set<SessionMode> {
 		return this.memo("modes", () => {
 			const modes = new Set<SessionMode>();
 			for (const entry of this.entries) for (const mode of entry.modes) modes.add(mode);
+			for (const entry of this.r3f.entries) for (const mode of entry.modes) modes.add(mode);
 			return modes;
 		});
 	}
 
 	/** 没入型VRに入れる可能性があるか。入り口が特定できないときは VR を想定する。 */
 	get offersVR(): boolean {
-		if (this.entries.length === 0) return this.usesXr;
+		if (this.entries.length === 0 && this.r3f.entries.length === 0) return this.usesXr;
 		return this.modes.has("immersive-vr") || this.modes.has("unknown");
 	}
 
@@ -421,7 +487,9 @@ export class ProjectModel {
 		if (path === null) return false;
 		if (/(^|\.)shadow\.camera$/.test(path)) return false;
 		if (this.cameraPaths.has(path)) return true;
-		return /camera$/i.test(lastSegment(path));
+		// Reactのrefは `cameraRef.current` の形で参照する
+		const name = lastSegment(path.replace(/\.current$/, ""));
+		return /camera(ref)?$/i.test(name);
 	}
 
 	get scenePaths(): Set<string> {
@@ -436,7 +504,7 @@ export class ProjectModel {
 	/** カメラを子に持つオブジェクト（カメラリグ）。`rig.add(camera)` から見つける。 */
 	get rigPaths(): Set<string> {
 		return this.memo("rigs", () => {
-			const rigs = new Set<string>();
+			const rigs = new Set<string>(this.r3f.rigPaths);
 			for (let pass = 0; pass < 3; pass += 1) {
 				let changed = false;
 				for (const file of this.files) {
@@ -504,6 +572,9 @@ export class ProjectModel {
 			const method = methodCall(node);
 			if (method && method.name === "bind")
 				return this.resolveFunction(file, method.object, depth + 1);
+			// useCallback(fn, deps) は fn そのものを返す
+			if (lastSegment(calleePath(node) ?? "") === "useCallback")
+				return this.resolveFunction(file, (node.arguments as Node[])[0], depth + 1);
 			return null;
 		}
 		const path = pathOf(node);
@@ -705,6 +776,17 @@ export class ProjectModel {
 					if (!resolved) continue;
 					roots.push({ fn: resolved.fn, file: resolved.file, kind, site: call, siteFile: file });
 				}
+			}
+			for (const { file, call } of this.r3f.frameCalls) {
+				const resolved = this.resolveFunction(file, (call.arguments as Node[])[0]);
+				if (!resolved) continue;
+				roots.push({
+					fn: resolved.fn,
+					file: resolved.file,
+					kind: "useFrame",
+					site: call,
+					siteFile: file,
+				});
 			}
 			return roots;
 		});

@@ -6,6 +6,8 @@
 		"webxr",
 		"threejs",
 		"three",
+		"react-three-fiber",
+		"r3f",
 		"vr",
 		"ar",
 		"xr",
@@ -60,7 +62,8 @@
 		"format": "biome check --write .",
 		"check": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test",
 		"prepublishOnly": "pnpm run check",
-		"example": "node dist/cli.js webxr audit examples/broken-vr"
+		"example": "node dist/cli.js webxr audit examples/broken-vr",
+		"example:r3f": "node dist/cli.js webxr audit examples/broken-r3f"
 	},
 	"publishConfig": {
 		"access": "public"

@@ -1,9 +1,9 @@
 import type { AuditReport } from "../audit.js";
 import { pick } from "../core/i18n.js";
 import { CATEGORIES, CATEGORY_TITLES, type CheckStatus, type Lang } from "../core/types.js";
-import { FEATURE_BY_ID } from "../features/catalog.js";
+import { FEATURE_BY_ID, featureCode } from "../features/catalog.js";
 import { isInUse } from "../features/detect.js";
-import { summaryLines, TEXT } from "./text.js";
+import { stackLabels, summaryLines, TEXT } from "./text.js";
 
 const MARKS: Record<CheckStatus, string> = {
 	pass: "✓",
@@ -17,7 +17,7 @@ const STATE_LABELS = {
 	active: { ja: "使用中", en: "in use" },
 	required: { ja: "必須として要求", en: "requested as required" },
 	optional: { ja: "任意として要求", en: "requested as optional" },
-	default: { ja: "Three.jsの既定で要求", en: "requested by Three.js defaults" },
+	default: { ja: "ライブラリの既定で要求", en: "requested by library defaults" },
 	unrequested: { ja: "使っているが未要求", en: "used but not requested" },
 	caution: { ja: "XRでは避ける", en: "avoid in XR" },
 	unused: { ja: "未使用", en: "not used" },
@@ -32,8 +32,7 @@ export function formatMarkdown(report: AuditReport, lang: Lang): string {
 	const out: string[] = [];
 	out.push(`# ${report.tool.name}`);
 	out.push("");
-	const meta = [`${pick(TEXT.target, lang)}: \`${report.target}\``];
-	if (report.three.detected) meta.push(`Three.js ${report.three.version ?? "?"}`);
+	const meta = [`${pick(TEXT.target, lang)}: \`${report.target}\``, ...stackLabels(report)];
 	meta.push(`${pick(TEXT.sources, lang)} ${report.files.sources}`);
 	out.push(meta.join(" · "));
 	out.push("");
@@ -74,7 +73,7 @@ export function formatMarkdown(report: AuditReport, lang: Lang): string {
 				? ` — \`${usage.evidence[0].file}:${usage.evidence[0].line}\``
 				: "";
 			out.push(
-				`- **${pick(info.name, lang)}** \`${info.code}\`（${stateLabel(usage.state, lang)}）${where}`,
+				`- **${pick(info.name, lang)}** \`${featureCode(info, report.three.reactThreeFiber)}\`（${stateLabel(usage.state, lang)}）${where}`,
 			);
 			out.push(`  - ${pick(info.summary, lang)}`);
 		}

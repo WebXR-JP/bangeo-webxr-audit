@@ -20,9 +20,11 @@ import {
 	FEATURE_REFERENCES,
 	FEATURES,
 	type FeatureInfo,
+	featureCode,
 } from "../features/catalog.js";
 import { type FeatureState, type FeatureUsage, isInUse } from "../features/detect.js";
 import { FIGURE_CSS, figure } from "./figures.js";
+import { stackLabels } from "./text.js";
 
 function esc(value: string): string {
 	return value
@@ -129,6 +131,14 @@ const UI = {
 		ja: "XR機能を使うコードは見つかりませんでした。VRButton.createButton(renderer) を追加すると、没入型VRの入り口ができます。",
 		en: "No XR feature usage was found. Adding VRButton.createButton(renderer) creates an entry into immersive VR.",
 	},
+	featuresEmptyR3F: {
+		ja: "XR機能を使うコードは見つかりませんでした。createXRStore() でストアを作り、<Canvas> の中に <XR store={store}> を置いて store.enterVR() を呼ぶと、没入型VRに入れます。",
+		en: "No XR feature usage was found. Create a store with createXRStore(), put <XR store={store}> inside <Canvas> and call store.enterVR() to enter immersive VR.",
+	},
+	defaultNoteR3F: {
+		ja: "@react-three/xr が自動で要求しています。",
+		en: "Requested automatically by @react-three/xr.",
+	},
 	forUser: { ja: "ユーザーには", en: "For the user" },
 	inCode: { ja: "コードでは", en: "In code" },
 	foundAt: { ja: "根拠", en: "Found at" },
@@ -169,10 +179,17 @@ function featureStrip(
 	usage: FeatureUsage,
 	lang: Lang,
 	index: number,
+	r3f: boolean,
 ): string {
 	const state = STATE_BADGES[usage.state];
 	const group = FEATURE_GROUPS.find((item) => item.id === feature.group);
-	const note = lang === "ja" ? state.noteJa : state.noteEn;
+	const note =
+		r3f && usage.state === "default"
+			? pick(UI.defaultNoteR3F, lang)
+			: lang === "ja"
+				? state.noteJa
+				: state.noteEn;
+	const enable = r3f && feature.enableR3F ? feature.enableR3F : feature.enable;
 	const evidence = usage.evidence
 		.map(
 			(item) =>
@@ -183,34 +200,34 @@ function featureStrip(
 ${stage(feature, lang)}
 <div class="strip-body">
 <p class="kicker">${esc(group ? pick(group.title, lang) : "")}</p>
-<h3>${esc(pick(feature.name, lang))} <code>${esc(feature.code)}</code></h3>
+<h3>${esc(pick(feature.name, lang))} <code>${esc(featureCode(feature, r3f))}</code></h3>
 <p class="state">${badge(state.tone, state.mark, lang === "ja" ? state.ja : state.en)}${note ? `<span class="state-note">${esc(note)}</span>` : ""}</p>
 <p class="summary">${esc(pick(feature.summary, lang))}</p>
 <dl class="facts">
 <div><dt>${pick(UI.forUser, lang)}</dt><dd>${esc(pick(feature.experience, lang))}</dd></div>
-<div><dt>${pick(UI.inCode, lang)}</dt><dd>${esc(pick(feature.enable, lang))}</dd></div>
+<div><dt>${pick(UI.inCode, lang)}</dt><dd>${esc(pick(enable, lang))}</dd></div>
 ${evidence ? `<div><dt>${pick(UI.foundAt, lang)}</dt><dd><ul class="evidence">${evidence}</ul></dd></div>` : ""}
 </dl>
 </div>
 </article>`;
 }
 
-function featureCard(feature: FeatureInfo, lang: Lang): string {
+function featureCard(feature: FeatureInfo, lang: Lang, r3f: boolean): string {
 	return `<article class="card">
 ${stage(feature, lang)}
-<h4>${esc(pick(feature.name, lang))} <code>${esc(feature.code)}</code></h4>
+<h4>${esc(pick(feature.name, lang))} <code>${esc(featureCode(feature, r3f))}</code></h4>
 <p class="summary">${esc(pick(feature.summary, lang))}</p>
 <p class="experience">${esc(pick(feature.experience, lang))}</p>
 </article>`;
 }
 
-function groupedCards(features: FeatureInfo[], lang: Lang): string {
+function groupedCards(features: FeatureInfo[], lang: Lang, r3f = false): string {
 	return FEATURE_GROUPS.map((group) => {
 		const items = features.filter((feature) => feature.group === group.id);
 		if (items.length === 0) return "";
 		return `<div class="group">
 <h3 class="group-title">${esc(pick(group.title, lang))}<span>${esc(pick(group.lead, lang))}</span></h3>
-<div class="cards">${items.map((feature) => featureCard(feature, lang)).join("\n")}</div>
+<div class="cards">${items.map((feature) => featureCard(feature, lang, r3f)).join("\n")}</div>
 </div>`;
 	}).join("\n");
 }
@@ -562,6 +579,7 @@ ${fixBlock}
 ${noteBlock}
 </section>`;
 
+	const r3f = report.three.reactThreeFiber;
 	const usageById = new Map(report.features.map((usage) => [usage.id, usage]));
 	const inUse = FEATURES.filter((feature) => {
 		const usage = usageById.get(feature.id);
@@ -574,8 +592,8 @@ ${noteBlock}
 <p class="section-lead">${pick(UI.featuresLead, lang)}</p>
 ${
 	inUse.length > 0
-		? `<div class="strips">${inUse.map((feature, index) => featureStrip(feature, usageById.get(feature.id) as FeatureUsage, lang, index)).join("\n")}</div>`
-		: `<p class="empty">${pick(UI.featuresEmpty, lang)}</p>`
+		? `<div class="strips">${inUse.map((feature, index) => featureStrip(feature, usageById.get(feature.id) as FeatureUsage, lang, index, r3f)).join("\n")}</div>`
+		: `<p class="empty">${esc(pick(r3f ? UI.featuresEmptyR3F : UI.featuresEmpty, lang))}</p>`
 }
 </section>`;
 
@@ -593,12 +611,11 @@ ${
 			? `<section id="catalog">
 <h2>${pick(UI.othersHead, lang)}</h2>
 <p class="section-lead">${pick(UI.othersLead, lang)}</p>
-<div class="groups">${groupedCards(others, lang)}</div>
+<div class="groups">${groupedCards(others, lang, r3f)}</div>
 </section>`
 			: "";
 
-	const meta = [`${pick(UI.target, lang)}: ${report.target}`];
-	if (report.three.detected) meta.push(`Three.js ${report.three.version ?? ""}`.trim());
+	const meta = [`${pick(UI.target, lang)}: ${report.target}`, ...stackLabels(report)];
 	meta.push(`${pick(UI.sourcesCount, lang)} ${report.files.sources}`);
 	meta.push(formatDate(report.generatedAt, lang));
 

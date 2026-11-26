@@ -11,14 +11,16 @@ import {
 	unwrap,
 } from "../source/ast.js";
 import { type FileModel, isThreeSource } from "../source/file-model.js";
+import { jsxAttribute, jsxAttributes, jsxBoolean, jsxDescendants } from "../source/jsx.js";
 import { ProjectModel } from "../source/project-model.js";
+import { isReactPostprocessingSource, isReactXrSource } from "../source/r3f.js";
 import { FEATURE_BY_ID, FEATURES } from "./catalog.js";
 
 /**
  * - active: 使っている（機能の要求が不要なもの）
  * - required: requiredFeatures で要求している
  * - optional: optionalFeatures で要求している
- * - default: Three.jsのボタンが既定で要求している
+ * - default: Three.jsのボタンや @react-three/xr が既定で要求している
  * - unrequested: コードで使っているが、セッション開始時に要求していない
  * - caution: 使っているが、XRでは避けたほうがよい（ポストエフェクトなど）
  * - unused: 使っていない
@@ -107,6 +109,51 @@ const API_SIGNALS: Array<{
 		],
 		classes: ["XRWebGLBinding", "XRMediaBinding"],
 	},
+];
+
+/** @react-three/xr から取り込む名前と、それが示す機能の対応。 */
+const REACT_XR_SIGNALS: Array<{ id: string; names: string[] }> = [
+	{
+		id: "controllers",
+		names: [
+			"Controllers",
+			"useController",
+			"useXRControllerLocomotion",
+			"useXRControllerButtonEvent",
+			"useXRControllerState",
+			"XRControllerModel",
+			"DefaultXRController",
+		],
+	},
+	{
+		id: "hit-test",
+		names: [
+			"useXRHitTest",
+			"XRHitTest",
+			"useXRHitTestSource",
+			"useXRRequestHitTest",
+			"createXRHitTestSource",
+			"requestXRHitTest",
+			"useHitTest",
+		],
+	},
+	{
+		id: "anchors",
+		names: [
+			"useXRAnchor",
+			"useRequestXRAnchor",
+			"requestXRAnchor",
+			"useRequestXRPersistentAnchor",
+			"useLoadXRPersistentAnchor",
+		],
+	},
+	{
+		id: "plane-detection",
+		names: ["useXRPlanes", "XRPlaneModel", "useXRPlaneGeometry", "useInitRoomCapture"],
+	},
+	{ id: "mesh-detection", names: ["useXRMeshes", "XRMeshModel", "useXRMeshGeometry"] },
+	{ id: "dom-overlay", names: ["XRDomOverlay"] },
+	{ id: "layers", names: ["XRLayer"] },
 ];
 
 export function detectFeatures(project: ProjectModel): FeatureUsage[] {
@@ -212,6 +259,8 @@ export function detectFeatures(project: ProjectModel): FeatureUsage[] {
 				}
 				for (const node of file.nodes("ObjectProperty")) {
 					const key = node.key;
+					// `depthSensing: false` のように、機能を外す指定は利用に数えない
+					if (booleanValue(node.value) === false) continue;
 					if (!node.computed && key.type === "Identifier" && names.has(key.name))
 						use(signal.id, file, node);
 				}
@@ -231,8 +280,137 @@ export function detectFeatures(project: ProjectModel): FeatureUsage[] {
 		}
 	}
 
+	// ---- React Three Fiber と @react-three/xr ----
+	const r3f = project.r3f;
+	for (const entry of r3f.entries) {
+		for (const mode of entry.modes) {
+			if (mode !== "unknown") use(mode, entry.file, entry.node);
+		}
+		if (entry.init) {
+			for (const feature of entry.init.required)
+				request(feature, "required", entry.file, entry.node);
+			for (const feature of entry.init.optional)
+				request(feature, "optional", entry.file, entry.node);
+		} else if (r3f.api === "v5") {
+			// v5のボタンが sessionInit の指定なしで要求する機能
+			const defaults =
+				entry.kind === "VRButton"
+					? ["local-floor", "bounded-floor", "hand-tracking", "layers"]
+					: entry.kind === "ARButton"
+						? ["hit-test", "dom-overlay"]
+						: [];
+			for (const feature of defaults) request(feature, "default", entry.file, entry.node);
+		}
+	}
+	// v6: セッション開始時の要求は createXRStore のオプションで決まる
+	for (const store of r3f.stores) {
+		for (const [feature, requested] of store.request.features) {
+			request(feature, requested.byDefault ? "default" : requested.level, store.file, store.call);
+		}
+	}
+	const provider = r3f.providers[0];
+	if (provider) {
+		const site = provider.element.openingElement;
+		if (r3f.api === "v5") {
+			const space = stringValue(jsxAttribute(provider.element, "referenceSpace")?.value);
+			if (space !== null && FEATURE_BY_ID.has(space)) {
+				request(space, "optional", provider.file, site);
+				use(space, provider.file, site);
+			} else if (!jsxAttribute(provider.element, "referenceSpace")) {
+				request("local-floor", "default", provider.file, site);
+				use("local-floor", provider.file, site, "@react-three/xr default: local-floor");
+			}
+		} else {
+			// v6は bounded: true のときだけ bounded-floor、それ以外は local-floor を基準にする
+			const bounded = r3f.stores.some((store) => booleanValue(store.option("bounded")) === true);
+			use(
+				bounded ? "bounded-floor" : "local-floor",
+				provider.file,
+				site,
+				`@react-three/xr: ${bounded ? "bounded-floor" : "local-floor"}`,
+			);
+			// v6はコントローラーと手を既定で表示し、ポインターとして使えるようにする
+			const stores = r3f.stores;
+			const disabled = (name: string) =>
+				stores.length > 0 && stores.every((store) => booleanValue(store.option(name)) === false);
+			if (!disabled("controller")) {
+				use("controllers", provider.file, site, "@react-three/xr default: controllers");
+			}
+			const requestsHands =
+				stores.length === 0 || stores.some((store) => store.request.features.has("hand-tracking"));
+			if (requestsHands && !disabled("hand")) {
+				use("hand-tracking", provider.file, site, "@react-three/xr default: hands");
+			}
+		}
+	}
+	for (const site of r3f.handApiSites) use("hand-tracking", site.file, site.node);
+	for (const signal of REACT_XR_SIGNALS) {
+		for (const site of r3f.importSites(isReactXrSource, new Set(signal.names))) {
+			use(signal.id, site.file, site.node, site.name);
+		}
+	}
+	for (const file of project.files) {
+		const controllerCalls = file.callsTo((name) => name === "useXRInputSourceState");
+		for (const call of controllerCalls) {
+			if (stringValue((call.arguments as Node[])[0]) === "controller")
+				use("controllers", file, call);
+		}
+	}
+
 	// 描画の設定
 	const cautions = new Set<string>();
+	for (const { file, element } of r3f.canvases) {
+		const site = element.openingElement;
+		if (r3f.canvasAntialias(element) === true) {
+			const explicit = jsxAttribute(element, "gl");
+			use(
+				"antialias",
+				file,
+				explicit?.node ?? site,
+				explicit ? undefined : "React Three Fiber default: antialias: true",
+			);
+		}
+		if (jsxAttribute(element, "shadows") && jsxBoolean(element, "shadows") !== false) {
+			use("shadows", file, site);
+		}
+	}
+	for (const store of r3f.stores) {
+		const value = store.option("foveation");
+		if (value && numberValue(value) !== 0)
+			use("foveation", store.file, store.optionSite("foveation"));
+	}
+	if (r3f.api === "v5") {
+		for (const item of r3f.providers) {
+			const attribute = jsxAttribute(item.element, "foveation");
+			if (attribute && numberValue(attribute.value) !== 0)
+				use("foveation", item.file, attribute.node);
+		}
+	}
+	for (const file of project.files) {
+		for (const element of file.nodes("JSXElement")) {
+			const component = file.componentOf(element);
+			if (
+				component.name === "EffectComposer" &&
+				component.source !== null &&
+				isReactPostprocessingSource(component.source)
+			) {
+				use("postprocessing", file, element.openingElement);
+				cautions.add("postprocessing");
+				for (const child of jsxDescendants(element)) {
+					const effect = file.componentOf(child);
+					if (effect.source !== null && isReactPostprocessingSource(effect.source)) {
+						use("postprocessing", file, child.openingElement, `<${effect.name}>`);
+					}
+				}
+			}
+			const castShadow = jsxAttributes(element).find(
+				(attribute) => attribute.name === "castShadow",
+			);
+			if (castShadow && booleanValue(castShadow.value) !== false) {
+				use("shadows", file, element.openingElement);
+			}
+		}
+	}
 	for (const file of project.files) {
 		for (const binding of file.imports.values()) {
 			const isComposer =

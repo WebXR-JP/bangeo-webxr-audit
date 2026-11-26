@@ -1,6 +1,7 @@
 import { l } from "../../core/i18n.js";
 import { isMember, type Node, pathOf, stringValue, unwrap } from "../ast.js";
 import type { FileModel } from "../file-model.js";
+import { isReactXrSource, V5_ONLY, V6_ONLY } from "../r3f.js";
 import { defineRule, type SourceRule } from "../rule.js";
 
 // ---- compatibility/navigator-xr-unguarded ----
@@ -178,4 +179,72 @@ const webvrLegacy = defineRule(
 	},
 );
 
-export const compatibilityRules: SourceRule[] = [navigatorXrUnguarded, webvrLegacy];
+// ---- compatibility/react-xr-version ----
+
+const reactXrVersion = defineRule(
+	{
+		id: "compatibility/react-xr-version",
+		category: "compatibility",
+		severity: "error",
+		r3fOnly: true,
+		title: l(
+			"@react-three/xr のバージョンと書き方が合っている",
+			"The code matches the installed @react-three/xr version",
+		),
+		description: l(
+			"@react-three/xr はv6で作り直され、v5とは書き方が違います。createXRStore や <XROrigin> はv6にしかなく、<Controllers /> や <Hands /> はv5にしかありません。インストールされているバージョンにないAPIを取り込むと、取り込みに失敗するか実行時にエラーになり、XRを開始できません。",
+			"@react-three/xr was rewritten in v6 and is written differently from v5. createXRStore and <XROrigin> exist only in v6; <Controllers /> and <Hands /> exist only in v5. Importing an API that the installed version does not have fails at import or at run time, so XR cannot start.",
+		),
+	},
+	({ project, report }) => {
+		const r3f = project.r3f;
+		if (!r3f.usesReactXr) {
+			return l("@react-three/xr を使っていません。", "@react-three/xr is not used.");
+		}
+		const version = project.environment.reactXrVersion ?? null;
+		const major = r3f.installedMajor;
+		if (version === null || major === null) {
+			return l(
+				"インストールされている @react-three/xr のバージョンを確認できません。",
+				"The installed version of @react-three/xr could not be determined.",
+			);
+		}
+		const missing = r3f.importSites(isReactXrSource, major >= 6 ? V5_ONLY : V6_ONLY);
+		const reported = new Set<string>();
+		for (const site of missing) {
+			if (reported.has(site.file.path)) continue;
+			reported.add(site.file.path);
+			const names = [
+				...new Set(missing.filter((item) => item.file === site.file).map((item) => item.name)),
+			].join(", ");
+			report({
+				file: site.file,
+				node: site.node,
+				message:
+					major >= 6
+						? l(
+								`@react-three/xr ${version} には ${names} がありません（v5のAPIです）。取り込みに失敗するか実行時にエラーになり、XRを開始できません。`,
+								`@react-three/xr ${version} does not have ${names} (a v5 API). The import fails or throws at run time, so XR cannot start.`,
+							)
+						: l(
+								`@react-three/xr ${version} には ${names} がありません（v6のAPIです）。取り込みに失敗するか実行時にエラーになり、XRを開始できません。`,
+								`@react-three/xr ${version} does not have ${names} (a v6 API). The import fails or throws at run time, so XR cannot start.`,
+							),
+				hint:
+					major >= 6
+						? l(
+								"v6の書き方に移行してください。createXRStore() でストアを作り、<XR store={store}> に渡します。コントローラーと手は既定で表示されるので、<Controllers /> と <Hands /> は不要です。",
+								"Move to the v6 API: create a store with createXRStore() and pass it to <XR store={store}>. Controllers and hands are shown by default, so <Controllers /> and <Hands /> are no longer needed.",
+							)
+						: l(
+								"@react-three/xr を v6 に更新してください。v6は @react-three/fiber v8 以降で動きます。",
+								"Update @react-three/xr to v6. It works with @react-three/fiber v8 and later.",
+							),
+				data: { installed: version, names },
+			});
+		}
+		return undefined;
+	},
+);
+
+export const compatibilityRules: SourceRule[] = [navigatorXrUnguarded, webvrLegacy, reactXrVersion];

@@ -13,6 +13,7 @@ import {
 	CATEGORY_TITLES,
 	type CheckResult,
 	type CheckStatus,
+	EVIDENCE_LABELS,
 	type Lang,
 } from "../core/types.js";
 import {
@@ -20,9 +21,11 @@ import {
 	FEATURE_REFERENCES,
 	FEATURES,
 	type FeatureInfo,
+	featureCode,
 } from "../features/catalog.js";
 import { type FeatureState, type FeatureUsage, isInUse } from "../features/detect.js";
 import { FIGURE_CSS, figure } from "./figures.js";
+import { stackLabels } from "./text.js";
 
 function esc(value: string): string {
 	return value
@@ -125,9 +128,18 @@ const UI = {
 		ja: "コードから読み取った構成です。それぞれが何なのか、ユーザーにどう見えるのかを図で示します。",
 		en: "Read from the code. Each figure shows what the feature is and how it looks to the user.",
 	},
+	// セッションを外側が開始するワールドでは、開始するコードがないのが普通。足りないとは言わない
 	featuresEmpty: {
-		ja: "XR機能を使うコードは見つかりませんでした。VRButton.createButton(renderer) を追加すると、没入型VRの入り口ができます。",
-		en: "No XR feature usage was found. Adding VRButton.createButton(renderer) creates an entry into immersive VR.",
+		ja: "XRセッションを開始するコードは、このプロジェクトの中にありません。セッションの開始をプラットフォームが受け持つ構成なら、このままで問題ありません。自分で開始する場合は、VRButton.createButton(renderer) を追加すると、没入型VRの入り口ができます。",
+		en: "This project has no code that starts an XR session. That is fine when a platform starts the session for it. To start one yourself, add VRButton.createButton(renderer) to create an entry into immersive VR.",
+	},
+	featuresEmptyR3F: {
+		ja: "XRセッションを開始するコードは、このプロジェクトの中にありません。セッションの開始をプラットフォームが受け持つ構成なら、このままで問題ありません。自分で開始する場合は、createXRStore() でストアを作り、<Canvas> の中に <XR store={store}> を置いて store.enterVR() を呼びます。",
+		en: "This project has no code that starts an XR session. That is fine when a platform starts the session for it. To start one yourself, create a store with createXRStore(), put <XR store={store}> inside <Canvas> and call store.enterVR().",
+	},
+	defaultNoteR3F: {
+		ja: "@react-three/xr が自動で要求しています。",
+		en: "Requested automatically by @react-three/xr.",
 	},
 	forUser: { ja: "ユーザーには", en: "For the user" },
 	inCode: { ja: "コードでは", en: "In code" },
@@ -140,6 +152,7 @@ const UI = {
 	findings: { ja: "件の指摘", en: "finding(s)" },
 	items: { ja: "項目", en: "checks" },
 	autoFix: { ja: "自動修正できます", en: "Auto-fixable" },
+	evidence: { ja: "確かめ方", en: "Evidence" },
 	skipped: { ja: "対象外の項目", en: "Checks that did not apply" },
 	othersHead: { ja: "そのほかのXR機能", en: "Other XR features" },
 	othersLead: {
@@ -169,10 +182,17 @@ function featureStrip(
 	usage: FeatureUsage,
 	lang: Lang,
 	index: number,
+	r3f: boolean,
 ): string {
 	const state = STATE_BADGES[usage.state];
 	const group = FEATURE_GROUPS.find((item) => item.id === feature.group);
-	const note = lang === "ja" ? state.noteJa : state.noteEn;
+	const note =
+		r3f && usage.state === "default"
+			? pick(UI.defaultNoteR3F, lang)
+			: lang === "ja"
+				? state.noteJa
+				: state.noteEn;
+	const enable = r3f && feature.enableR3F ? feature.enableR3F : feature.enable;
 	const evidence = usage.evidence
 		.map(
 			(item) =>
@@ -183,34 +203,34 @@ function featureStrip(
 ${stage(feature, lang)}
 <div class="strip-body">
 <p class="kicker">${esc(group ? pick(group.title, lang) : "")}</p>
-<h3>${esc(pick(feature.name, lang))} <code>${esc(feature.code)}</code></h3>
+<h3>${esc(pick(feature.name, lang))} <code>${esc(featureCode(feature, r3f))}</code></h3>
 <p class="state">${badge(state.tone, state.mark, lang === "ja" ? state.ja : state.en)}${note ? `<span class="state-note">${esc(note)}</span>` : ""}</p>
 <p class="summary">${esc(pick(feature.summary, lang))}</p>
 <dl class="facts">
 <div><dt>${pick(UI.forUser, lang)}</dt><dd>${esc(pick(feature.experience, lang))}</dd></div>
-<div><dt>${pick(UI.inCode, lang)}</dt><dd>${esc(pick(feature.enable, lang))}</dd></div>
+<div><dt>${pick(UI.inCode, lang)}</dt><dd>${esc(pick(enable, lang))}</dd></div>
 ${evidence ? `<div><dt>${pick(UI.foundAt, lang)}</dt><dd><ul class="evidence">${evidence}</ul></dd></div>` : ""}
 </dl>
 </div>
 </article>`;
 }
 
-function featureCard(feature: FeatureInfo, lang: Lang): string {
+function featureCard(feature: FeatureInfo, lang: Lang, r3f: boolean): string {
 	return `<article class="card">
 ${stage(feature, lang)}
-<h4>${esc(pick(feature.name, lang))} <code>${esc(feature.code)}</code></h4>
+<h4>${esc(pick(feature.name, lang))} <code>${esc(featureCode(feature, r3f))}</code></h4>
 <p class="summary">${esc(pick(feature.summary, lang))}</p>
 <p class="experience">${esc(pick(feature.experience, lang))}</p>
 </article>`;
 }
 
-function groupedCards(features: FeatureInfo[], lang: Lang): string {
+function groupedCards(features: FeatureInfo[], lang: Lang, r3f = false): string {
 	return FEATURE_GROUPS.map((group) => {
 		const items = features.filter((feature) => feature.group === group.id);
 		if (items.length === 0) return "";
 		return `<div class="group">
 <h3 class="group-title">${esc(pick(group.title, lang))}<span>${esc(pick(group.lead, lang))}</span></h3>
-<div class="cards">${items.map((feature) => featureCard(feature, lang)).join("\n")}</div>
+<div class="cards">${items.map((feature) => featureCard(feature, lang, r3f)).join("\n")}</div>
 </div>`;
 	}).join("\n");
 }
@@ -235,10 +255,19 @@ ${finding.fix ? `<p class="fix"><strong>${pick(UI.autoFix, lang)}</strong> ${esc
 </li>`;
 		})
 		.join("\n");
+	// はまりどころは、どこまで確かめた話かを添える
+	const pitfall = check.rule.pitfall;
+	const evidence = pitfall
+		? `\n<p class="why">${esc(
+				lang === "ja"
+					? `${pick(UI.evidence, lang)}: ${pick(EVIDENCE_LABELS[pitfall.evidence.level], lang)}（${pitfall.evidence.date}）。${pick(pitfall.evidence.where, lang)}`
+					: `${pick(UI.evidence, lang)}: ${pick(EVIDENCE_LABELS[pitfall.evidence.level], lang)} (${pitfall.evidence.date}). ${pick(pitfall.evidence.where, lang)}`,
+			)}</p>`
+		: "";
 	return `<li class="row row--${check.status}"><details open>
 <summary>${head}</summary>
 <div class="row-body">
-<p class="why">${esc(pick(check.rule.description, lang))}</p>
+<p class="why">${esc(pick(check.rule.description, lang))}</p>${evidence}
 <ul class="findings">${findings}</ul>
 </div>
 </details></li>`;
@@ -562,6 +591,7 @@ ${fixBlock}
 ${noteBlock}
 </section>`;
 
+	const r3f = report.three.reactThreeFiber;
 	const usageById = new Map(report.features.map((usage) => [usage.id, usage]));
 	const inUse = FEATURES.filter((feature) => {
 		const usage = usageById.get(feature.id);
@@ -574,8 +604,8 @@ ${noteBlock}
 <p class="section-lead">${pick(UI.featuresLead, lang)}</p>
 ${
 	inUse.length > 0
-		? `<div class="strips">${inUse.map((feature, index) => featureStrip(feature, usageById.get(feature.id) as FeatureUsage, lang, index)).join("\n")}</div>`
-		: `<p class="empty">${pick(UI.featuresEmpty, lang)}</p>`
+		? `<div class="strips">${inUse.map((feature, index) => featureStrip(feature, usageById.get(feature.id) as FeatureUsage, lang, index, r3f)).join("\n")}</div>`
+		: `<p class="empty">${esc(pick(r3f ? UI.featuresEmptyR3F : UI.featuresEmpty, lang))}</p>`
 }
 </section>`;
 
@@ -593,12 +623,11 @@ ${
 			? `<section id="catalog">
 <h2>${pick(UI.othersHead, lang)}</h2>
 <p class="section-lead">${pick(UI.othersLead, lang)}</p>
-<div class="groups">${groupedCards(others, lang)}</div>
+<div class="groups">${groupedCards(others, lang, r3f)}</div>
 </section>`
 			: "";
 
-	const meta = [`${pick(UI.target, lang)}: ${report.target}`];
-	if (report.three.detected) meta.push(`Three.js ${report.three.version ?? ""}`.trim());
+	const meta = [`${pick(UI.target, lang)}: ${report.target}`, ...stackLabels(report)];
 	meta.push(`${pick(UI.sourcesCount, lang)} ${report.files.sources}`);
 	meta.push(formatDate(report.generatedAt, lang));
 

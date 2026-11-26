@@ -348,7 +348,7 @@ footer li{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap"><p class="wordmark">Bangeo WebXR Audit</p><p class="meta">対象: examples/broken-vr · Three.js 0.187.0 · ソース 2 · 2026年11月17日</p></div></header>
+<header class="top"><div class="wrap"><p class="wordmark">Bangeo WebXR Audit</p><p class="meta">対象: examples/broken-vr · Three.js 0.187.0 · ソース 2 · 2026年11月26日</p></div></header>
 <main class="wrap">
 <section class="verdict verdict--error reveal">
 <p class="eyebrow">判定</p>
@@ -494,6 +494,11 @@ footer li{overflow-wrap:anywhere}
 </details></li></ul>
 </section>
 <section class="cat">
+<h3><span class="mark mark--ok" aria-hidden="true">✓</span>XRセッション中のはまりどころ<span class="cat-count">2項目</span></h3>
+<ul class="rows"><li class="row row--pass"><div class="row-line"><span class="badge badge--ok"><span class="badge-mark" aria-hidden="true">✓</span>合格</span><span class="row-title">画像の decode() を、上限なしに待っていない</span><code class="rule">pitfall/image-decode-wait</code></div></li>
+<li class="row row--pass"><div class="row-line"><span class="badge badge--ok"><span class="badge-mark" aria-hidden="true">✓</span>合格</span><span class="row-title">window.requestAnimationFrame に頼らずに処理を進めている</span><code class="rule">pitfall/page-animation-frame</code></div></li></ul>
+</section>
+<section class="cat">
 <h3><span class="mark mark--ok" aria-hidden="true">✓</span>互換性<span class="cat-count">1項目</span></h3>
 <ul class="rows"><li class="row row--pass"><div class="row-line"><span class="badge badge--ok"><span class="badge-mark" aria-hidden="true">✓</span>合格</span><span class="row-title">廃止されたWebVR APIを使っていない</span><code class="rule">compatibility/webvr-legacy</code></div></li></ul>
 </section>
@@ -623,10 +628,10 @@ footer li{overflow-wrap:anywhere}
 <li><span class="row-title">navigator.xr の有無を確かめてから使っている</span><span class="skip-reason">navigator.xr を直接使っていません。</span></li>
 <li><span class="row-title">XRコントローラーの入力をXRInputSourceから読んでいる</span><span class="skip-reason">navigator.getGamepads() を使っていません。</span></li>
 <li><span class="row-title">視界全体を加工する効果をXRで使っていない</span><span class="skip-reason">視界全体を加工する効果を使っていません。</span></li>
-<li><span class="row-title">XRの描画解像度を下げすぎていない</span><span class="skip-reason">renderer.xr.setFramebufferScaleFactor() を使っていません。</span></li>
+<li><span class="row-title">XRの描画解像度を下げすぎていない</span><span class="skip-reason">XRの描画解像度の倍率を変えていません。</span></li>
 <li><span class="row-title">XRセッション中にポストプロセスを使っていない</span><span class="skip-reason">EffectComposer を使っていません。</span></li>
-<li><span class="row-title">固定中心窩レンダリングを無効にしていない</span><span class="skip-reason">renderer.xr.setFoveation() を使っていません。</span></li>
-<li><span class="row-title">XRの描画解像度を上げすぎていない</span><span class="skip-reason">renderer.xr.setFramebufferScaleFactor() を使っていません。</span></li></ul></details></div>
+<li><span class="row-title">固定中心窩レンダリングを無効にしていない</span><span class="skip-reason">固定中心窩レンダリングの強さを指定していません（既定のまま有効です）。</span></li>
+<li><span class="row-title">XRの描画解像度を上げすぎていない</span><span class="skip-reason">XRの描画解像度の倍率を変えていません。</span></li></ul></details></div>
 </section>
 <section id="catalog">
 <h2>そのほかのXR機能</h2>

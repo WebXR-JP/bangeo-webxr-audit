@@ -1,8 +1,14 @@
 import type { AuditReport } from "../audit.js";
 import { pick } from "../core/i18n.js";
 import { categoryStatus } from "../core/report.js";
-import { CATEGORIES, CATEGORY_TITLES, type CheckStatus, type Lang } from "../core/types.js";
-import { FEATURE_BY_ID } from "../features/catalog.js";
+import {
+	CATEGORIES,
+	CATEGORY_TITLES,
+	type CheckStatus,
+	EVIDENCE_LABELS,
+	type Lang,
+} from "../core/types.js";
+import { FEATURE_BY_ID, featureCode } from "../features/catalog.js";
 import { isInUse } from "../features/detect.js";
 
 export interface TextOptions {
@@ -46,6 +52,21 @@ export const TEXT = {
 	noIssues: { ja: "問題は見つかりませんでした。", en: "No issues found." },
 } as const;
 
+/** 「Three.js 0.182.0 · React Three Fiber 9.5.0 · @react-three/xr 6.6.29」のような構成の表示。 */
+export function stackLabels(report: AuditReport): string[] {
+	const labels: string[] = [];
+	const { three } = report;
+	if (!three.detected) return labels;
+	// React Three Fiberだけを取り込むプロジェクトでは、three のバージョンが分からないことがある
+	if (three.version !== null || !three.reactThreeFiber)
+		labels.push(`Three.js ${three.version ?? "?"}`);
+	if (three.reactThreeFiber) {
+		labels.push(`React Three Fiber${three.fiberVersion ? ` ${three.fiberVersion}` : ""}`);
+		if (three.reactXrVersion) labels.push(`@react-three/xr ${three.reactXrVersion}`);
+	}
+	return labels;
+}
+
 export function summaryLines(report: AuditReport, lang: Lang): string[] {
 	const { errors, warnings, infos, fixable } = report.summary;
 	const issues = errors + warnings;
@@ -82,8 +103,7 @@ export function formatText(report: AuditReport, options: TextOptions): string {
 	const out: string[] = [];
 
 	out.push(`${bold(report.tool.name)} ${dim(report.tool.version)}`);
-	const meta = [`${pick(TEXT.target, lang)}: ${report.target}`];
-	if (report.three.detected) meta.push(`Three.js ${report.three.version ?? "?"}`);
+	const meta = [`${pick(TEXT.target, lang)}: ${report.target}`, ...stackLabels(report)];
 	meta.push(`${pick(TEXT.sources, lang)} ${report.files.sources}`);
 	if (report.files.assets > 0) meta.push(`${pick(TEXT.assets, lang)} ${report.files.assets}`);
 	out.push(dim(meta.join(" · ")));
@@ -100,8 +120,12 @@ export function formatText(report: AuditReport, options: TextOptions): string {
 			if (!hasFindings && !options.verbose) continue;
 			const fixable = check.findings.some((finding) => finding.fix);
 			const tag = fixable ? ` ${paint("36", `[${pick(TEXT.fixable, lang)}]`)}` : "";
+			// はまりどころは、どこまで確かめた話かを添える
+			const evidence = check.rule.pitfall
+				? ` ${dim(`[${pick(EVIDENCE_LABELS[check.rule.pitfall.evidence.level], lang)}]`)}`
+				: "";
 			out.push(
-				`  ${icon(check.status)} ${pick(check.rule.title, lang)} ${dim(check.rule.id)}${tag}`,
+				`  ${icon(check.status)} ${pick(check.rule.title, lang)} ${dim(check.rule.id)}${evidence}${tag}`,
 			);
 			if (check.status === "skipped" && check.skipReason) {
 				out.push(`      ${dim(pick(check.skipReason, lang))}`);
@@ -121,7 +145,8 @@ export function formatText(report: AuditReport, options: TextOptions): string {
 	const inUse = report.features.filter(isInUse);
 	if (inUse.length > 0) {
 		const names = inUse.map((usage) => {
-			const code = FEATURE_BY_ID.get(usage.id)?.code ?? usage.id;
+			const info = FEATURE_BY_ID.get(usage.id);
+			const code = info ? featureCode(info, report.three.reactThreeFiber) : usage.id;
 			return usage.state === "unrequested" ? `${code} (${pick(TEXT.unrequested, lang)})` : code;
 		});
 		out.push(`${pick(TEXT.features, lang)}: ${names.join(", ")}`);

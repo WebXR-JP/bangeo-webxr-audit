@@ -6,6 +6,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { parseArgs, runCli } from "../src/cli/run.js";
 
 const example = fileURLToPath(new URL("../examples/broken-vr", import.meta.url));
+const exampleR3F = fileURLToPath(new URL("../examples/broken-r3f", import.meta.url));
+const exampleWorld = fileURLToPath(new URL("../examples/broken-world", import.meta.url));
 const temporary: string[] = [];
 
 function workdir(): string {
@@ -99,6 +101,127 @@ describe("監査の実行", () => {
 		const result = await run([directory, "--lang", "en"]);
 		expect(result.code).toBe(0);
 		expect(result.stdout).toContain("No Three.js code was found");
+	});
+});
+
+describe("XRセッション中のはまりどころ", () => {
+	it("セッションを開始するコードがないワールドでも検査し、どこまで確かめた話かを添える", async () => {
+		const result = await run(["webxr", "audit", exampleWorld, "--lang", "en"]);
+		expect(result.code).toBe(1);
+		expect(result.stdout).toContain("✕ Pitfalls inside an XR session");
+		expect(result.stdout).toContain(
+			"pitfall/image-decode-wait [confirmed on a device] [auto-fixable]",
+		);
+		expect(result.stdout).toContain("pitfall/page-animation-frame [documented]");
+		expect(result.stdout).toContain("3 issues found (1 error, 2 warnings)");
+		// 「WebXRが見つからないので対象外」とは言わない
+		expect(result.stdout).not.toContain("No WebXR usage was found");
+	});
+
+	it("--json に、症状・原因・直す前と後のコード・確かめ方を含める", async () => {
+		const json = JSON.parse((await run([exampleWorld, "--json", "--lang", "ja"])).stdout);
+		expect(json.webxr.detected).toBe(false);
+		expect(json.notes).toEqual([]);
+		const decode = json.checks.find(
+			(check: { id: string }) => check.id === "pitfall/image-decode-wait",
+		);
+		expect(decode.category).toBe("pitfall");
+		expect(decode.findings[0]).toMatchObject({ file: "World.jsx", line: 14, fixable: true });
+		expect(decode.pitfall.symptom).toContain("いつまでも表示されません");
+		expect(decode.pitfall.evidence).toMatchObject({
+			level: "device",
+			label: "実機で確認",
+			date: "2026-11-25",
+		});
+		expect(decode.pitfall.recipe.before).toContain("await texture.image.decode();");
+		expect(decode.pitfall.recipe.after).toContain("new ImageBitmapLoader()");
+		expect(decode.references.length).toBeGreaterThan(0);
+	});
+
+	it("--pitfall で、はまりどころだけを検査する", async () => {
+		const json = JSON.parse((await run([example, "--pitfall", "--json"])).stdout);
+		const categories = new Set(json.checks.map((check: { category: string }) => check.category));
+		expect([...categories]).toEqual(["pitfall"]);
+		expect(json.summary).toMatchObject({ errors: 0, warnings: 0 });
+	});
+
+	it("--fix は、decode() の待ちに上限を付ける", async () => {
+		const directory = workdir();
+		cpSync(exampleWorld, directory, { recursive: true });
+		const result = await run([directory, "--fix", "--lang", "en"]);
+		expect(result.stdout).toContain("Fixed: 1");
+		expect(result.stdout).toContain("2 issues found (0 errors, 2 warnings)");
+		expect(readFileSync(path.join(directory, "World.jsx"), "utf8")).toContain(
+			"await Promise.race([texture.image.decode(), new Promise((resolve) => setTimeout(resolve, 500))]);",
+		);
+	});
+
+	it("レポートにも、確かめ方を載せる", async () => {
+		const directory = workdir();
+		await run([exampleWorld, "--report", "report.html", "--lang", "ja"], directory);
+		const html = readFileSync(path.join(directory, "report.html"), "utf8");
+		expect(html).toContain("XRセッション中のはまりどころ");
+		expect(html).toContain("確かめ方: 実機で確認（2026-11-25）。");
+		await run([exampleWorld, "--report", "report.md", "--lang", "en"], directory);
+		const markdown = readFileSync(path.join(directory, "report.md"), "utf8");
+		expect(markdown).toContain("## Pitfalls inside an XR session");
+	});
+
+	it("pitfalls は、監査をせずに説明を出す", async () => {
+		const all = await run(["webxr", "pitfalls", "--lang", "ja"]);
+		expect(all.code).toBe(0);
+		expect(all.stdout).toContain("# XRセッション中のはまりどころ");
+		expect(all.stdout).toContain("## pitfall/image-decode-wait");
+		expect(all.stdout).toContain("## pitfall/page-animation-frame");
+
+		const one = await run(["webxr", "pitfalls", "page-animation-frame", "--lang", "en"]);
+		expect(one.stdout).toContain("## pitfall/page-animation-frame");
+		expect(one.stdout).not.toContain("## pitfall/image-decode-wait");
+
+		const unknown = await run(["webxr", "pitfalls", "nope", "--lang", "en"]);
+		expect(unknown.code).toBe(2);
+		expect(unknown.stderr).toContain("No pitfall with that name: nope");
+
+		const directory = workdir();
+		const written = await run(["webxr", "pitfalls", "guide.md", "--lang", "ja"], directory);
+		expect(written.code).toBe(0);
+		expect(readFileSync(path.join(directory, "guide.md"), "utf8")).toBe(all.stdout);
+	});
+});
+
+describe("React Three Fiberのプロジェクト", () => {
+	it("R3F向けの名前のチェックリストと、構成のバージョンを出す", async () => {
+		const result = await run(["webxr", "audit", exampleR3F, "--lang", "en"]);
+		expect(result.code).toBe(1);
+		expect(result.stdout).toContain("React Three Fiber ^9.5.0 · @react-three/xr ^6.6.29");
+		expect(result.stdout).toContain("<XR> connects the XR session to the Canvas");
+		expect(result.stdout).toContain("13 issues found (3 errors, 10 warnings), 2 notes");
+		expect(result.stdout).not.toContain("not covered by the source checks");
+	});
+
+	it("--json にReact Three Fiberの情報を含める", async () => {
+		const json = JSON.parse((await run([exampleR3F, "--json", "--lang", "ja"])).stdout);
+		expect(json.three).toMatchObject({
+			detected: true,
+			reactThreeFiber: true,
+			fiberVersion: "^9.5.0",
+			reactXrVersion: "^6.6.29",
+		});
+		expect(json.summary).toMatchObject({ errors: 3, warnings: 10, infos: 2, fixable: 0 });
+		const connected = json.checks.find(
+			(check: { id: string }) => check.id === "session/xr-not-enabled",
+		);
+		expect(connected.title).toBe("<XR> でXRセッションをCanvasにつないでいる");
+		expect(connected.findings[0]).toMatchObject({ file: "App.jsx", line: 55, severity: "error" });
+	});
+
+	it("HTMLレポートは、R3Fでの書き方で機能を説明する", async () => {
+		const directory = workdir();
+		await run([exampleR3F, "--report", "report.html", "--lang", "ja"], directory);
+		const html = readFileSync(path.join(directory, "report.html"), "utf8");
+		expect(html).toContain("React Three Fiber ^9.5.0");
+		expect(html).toContain("&lt;button onClick={() =&gt; store.enterVR()}&gt;");
+		expect(html).toContain("XRセッション中は &lt;EffectComposer&gt; を描画しないようにします");
 	});
 });
 

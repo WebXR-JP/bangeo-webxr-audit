@@ -16,6 +16,7 @@ import {
 	unwrapAwait,
 	walk,
 } from "./ast.js";
+import { jsxName } from "./jsx.js";
 import { type ParsedFile, positionAt } from "./parse.js";
 
 export interface ImportBinding {
@@ -529,6 +530,59 @@ export class FileModel {
 			if (name !== null && matches(name)) out.push(call);
 		}
 		return out;
+	}
+
+	/** 参照の先頭の識別子が取り込みなら、その取り込み元のモジュール名。 */
+	sourceOf(node: Node | null | undefined): string | null {
+		const path = pathOf(node);
+		if (path === null) return null;
+		const head = path.split(".")[0] as string;
+		return this.imports.get(head)?.source ?? null;
+	}
+
+	/** そのモジュールから、指定した名前のどれかを取り込んでいるか。 */
+	importsAny(matches: (source: string) => boolean, names: ReadonlySet<string>): boolean {
+		for (const binding of this.imports.values()) {
+			if (names.has(binding.imported) && matches(binding.source)) return true;
+		}
+		return false;
+	}
+
+	// ---- JSX ----
+
+	/** JSX要素が指すコンポーネント。別名を解決した名前と、取り込み元のモジュール。 */
+	componentOf(element: t.JSXElement): { name: string; source: string | null } {
+		const path = jsxName(element);
+		const dot = path.indexOf(".");
+		const head = dot === -1 ? path : path.slice(0, dot);
+		const rest = dot === -1 ? "" : path.slice(dot + 1);
+		const binding = this.imports.get(head);
+		if (!binding) return { name: path, source: null };
+		if (binding.imported === "*") {
+			return { name: rest === "" ? path : rest, source: binding.source };
+		}
+		if (binding.imported === "default") return { name: path, source: binding.source };
+		return {
+			name: rest === "" ? binding.imported : `${binding.imported}.${rest}`,
+			source: binding.source,
+		};
+	}
+
+	/** 条件に合うコンポーネントのJSX要素。 */
+	jsxElements(matches: (name: string, source: string | null) => boolean): t.JSXElement[] {
+		const out: t.JSXElement[] = [];
+		for (const element of this.nodes("JSXElement")) {
+			const component = this.componentOf(element);
+			if (matches(component.name, component.source)) out.push(element);
+		}
+		return out;
+	}
+
+	/** nodeを囲むJSX要素を、内側から順に返す。 */
+	*jsxAncestorsOf(node: Node): Generator<t.JSXElement> {
+		for (const ancestor of this.ancestorsOf(node)) {
+			if (ancestor.type === "JSXElement") yield ancestor;
+		}
 	}
 
 	/** `xxx.method(...)` の形で、メソッド名が一致する呼び出し。 */

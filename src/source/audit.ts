@@ -29,42 +29,67 @@ async function readJson(file: string): Promise<Record<string, unknown> | null> {
 	}
 }
 
-/** 検査ルートから上へ辿り、インストール済みのThree.jsを調べる。 */
-export async function detectEnvironment(root: string): Promise<ProjectEnvironment> {
-	const environment: ProjectEnvironment = {
-		threeVersion: null,
-		vrButtonRequestsHandTracking: null,
-	};
+interface PackageInfo {
+	/** インストール済みのバージョン。なければ package.json に書かれた指定。 */
+	version: string | null;
+	/** node_modules の中の位置。インストールされていなければ null。 */
+	directory: string | null;
+}
+
+/** 検査ルートから上へ辿り、パッケージのバージョンを調べる。 */
+async function findPackage(root: string, name: string): Promise<PackageInfo> {
 	let directory = root;
+	let declared: string | null = null;
 	for (let depth = 0; depth < 5; depth += 1) {
-		const installed = await readJson(path.join(directory, "node_modules", "three", "package.json"));
+		const location = path.join(directory, "node_modules", ...name.split("/"));
+		const installed = await readJson(path.join(location, "package.json"));
 		if (installed && typeof installed.version === "string") {
-			environment.threeVersion = installed.version;
-			try {
-				const button = await readFile(
-					path.join(directory, "node_modules", "three", "examples", "jsm", "webxr", "VRButton.js"),
-					"utf8",
-				);
-				// 既定の機能リスト（sessionInit の展開より前）に hand-tracking があるか
-				const defaults = /optionalFeatures\s*:\s*\[([^\]]*)\]/.exec(button);
-				environment.vrButtonRequestsHandTracking = defaults
-					? /hand-tracking/.test(defaults[1] ?? "")
-					: null;
-			} catch {
-				environment.vrButtonRequestsHandTracking = null;
-			}
-			return environment;
+			return { version: installed.version, directory: location };
 		}
-		if (environment.threeVersion === null) {
+		if (declared === null) {
 			const manifest = await readJson(path.join(directory, "package.json"));
-			const declared =
-				(manifest?.dependencies as Record<string, string> | undefined)?.three ??
-				(manifest?.devDependencies as Record<string, string> | undefined)?.three;
-			if (typeof declared === "string") environment.threeVersion = declared;
+			for (const field of ["dependencies", "devDependencies", "peerDependencies"]) {
+				const value = (manifest?.[field] as Record<string, string> | undefined)?.[name];
+				if (typeof value === "string") {
+					declared = value;
+					break;
+				}
+			}
 		}
 		const parent = path.dirname(directory);
 		if (parent === directory) break;
 		directory = parent;
+	}
+	return { version: declared, directory: null };
+}
+
+/** インストール済みのThree.jsとReact Three Fiberを調べる。 */
+export async function detectEnvironment(root: string): Promise<ProjectEnvironment> {
+	const [three, fiber, reactXr] = await Promise.all([
+		findPackage(root, "three"),
+		findPackage(root, "@react-three/fiber"),
+		findPackage(root, "@react-three/xr"),
+	]);
+	const environment: ProjectEnvironment = {
+		threeVersion: three.version,
+		vrButtonRequestsHandTracking: null,
+		fiberVersion: fiber.version,
+		reactXrVersion: reactXr.version,
+	};
+	if (three.directory !== null) {
+		try {
+			const button = await readFile(
+				path.join(three.directory, "examples", "jsm", "webxr", "VRButton.js"),
+				"utf8",
+			);
+			// 既定の機能リスト（sessionInit の展開より前）に hand-tracking があるか
+			const defaults = /optionalFeatures\s*:\s*\[([^\]]*)\]/.exec(button);
+			environment.vrButtonRequestsHandTracking = defaults
+				? /hand-tracking/.test(defaults[1] ?? "")
+				: null;
+		} catch {
+			environment.vrButtonRequestsHandTracking = null;
+		}
 	}
 	return environment;
 }

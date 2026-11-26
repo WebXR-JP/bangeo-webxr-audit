@@ -2,17 +2,22 @@ import type * as t from "@babel/types";
 import { BUDGET_REFERENCES } from "../../core/budgets.js";
 import { l } from "../../core/i18n.js";
 import {
+	booleanValue,
 	type ConstResolver,
 	type FunctionNode,
 	isMember,
 	methodCall,
 	type Node,
 	numberValue,
+	objectPropertyValue,
 	pathOf,
+	stringValue,
 	unwrap,
 } from "../ast.js";
 import type { FileModel } from "../file-model.js";
+import { jsxAttribute, jsxNumber, numberTuple } from "../jsx.js";
 import type { ProjectModel } from "../project-model.js";
+import { isReactPostprocessingSource } from "../r3f.js";
 import { defineRule, type SourceRule } from "../rule.js";
 import { SKIP_NO_XR } from "./session.js";
 
@@ -238,6 +243,15 @@ function guardedForXr(
 ): boolean {
 	if (presentingTest(file, node)) return true;
 	if (/isPresenting/.test(file.textOf(owner))) return true;
+	if (project.usesR3F) {
+		// useFrame のコールバックか、それを持つコンポーネントがXRセッションの状態を見ている
+		const r3f = project.r3f;
+		if (r3f.testsSession(file, owner)) return true;
+		const component = r3f.componentAround(file, owner) ?? owner;
+		if (r3f.readsSessionState(file, component)) return true;
+		// 親が `isPresenting ? <VRPlayer /> : <DesktopPlayer />` のように出し分けている
+		if (r3f.usedOnlyUnderSessionGuard(file, component)) return true;
+	}
 	// 呼び出し側で `if (!renderer.xr.isPresenting) update()` としている場合
 	const callers: Array<{ file: FileModel; call: Node }> = [];
 	for (const candidate of project.files) {
@@ -247,6 +261,31 @@ function guardedForXr(
 		}
 	}
 	return callers.length > 0 && callers.every((caller) => presentingTest(caller.file, caller.call));
+}
+
+/** カメラリグへの参照かを調べる。`const origin = originRef.current` のような別名も辿る。 */
+function rigMatcher(project: ProjectModel, file: FileModel): (path: string) => boolean {
+	const rigs = project.rigPaths;
+	return (path) => {
+		if (rigs.has(path)) return true;
+		return file.valuesOf(path).some((value) => {
+			const source = pathOf(value);
+			return source !== null && rigs.has(source);
+		});
+	};
+}
+
+/** `useXRControllerLocomotion(target, translation, rotation)` の呼び出し。 */
+function locomotionCalls(
+	project: ProjectModel,
+): Array<{ file: FileModel; args: Node[]; node: Node }> {
+	const out: Array<{ file: FileModel; args: Node[]; node: Node }> = [];
+	for (const file of project.files) {
+		for (const call of file.callsTo((name) => name === "useXRControllerLocomotion")) {
+			out.push({ file, args: call.arguments as Node[], node: call });
+		}
+	}
+	return out;
 }
 
 // ---- comfort/camera-transform-in-xr ----
@@ -261,17 +300,30 @@ const cameraTransformInXr = defineRule(
 			"XRセッション中、Three.jsはカメラの位置と向きを毎フレーム、ヘッドセットの姿勢で上書きします。描画ループの中で camera.position や camera.rotation を書き換えても反映されず、通常表示とXRで見え方が食い違います。",
 			"During an XR session Three.js overwrites the camera position and orientation with the headset pose every frame. Writing camera.position or camera.rotation in the render loop has no effect, so the desktop view and the XR view diverge.",
 		),
+		r3f: {
+			description: l(
+				"XRセッション中のカメラの位置と向きは、毎フレーム、ヘッドセットの姿勢で決まります。useFrame の中で camera.position や camera.rotation を書き換えても反映されず、通常表示とXRで見え方が食い違います。",
+				"During an XR session the camera position and orientation come from the headset pose every frame. Writing camera.position or camera.rotation inside useFrame has no effect, so the desktop view and the XR view diverge.",
+			),
+		},
 	},
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
 		const groups = new Map<
 			string,
-			{ file: FileModel; first: Node; count: number; target: string; label: string }
+			{
+				file: FileModel;
+				first: Node;
+				count: number;
+				target: string;
+				label: string;
+				useFrame: boolean;
+			}
 		>();
 		for (const file of project.files) {
 			for (const write of transformWrites(file, (path) => project.isCameraPath(path))) {
 				const context = project.loopContext(file, write.node);
-				if (!context) continue;
+				if (!context || !project.loopRunsInXr(context.reach)) continue;
 				const owner = project.executionOwner(file, write.node);
 				if (!owner || guardedForXr(project, file, write.node, owner)) continue;
 				const key = `${file.path}:${owner.start}:${write.target}`;
@@ -284,6 +336,7 @@ const cameraTransformInXr = defineRule(
 						count: 1,
 						target: write.target,
 						label: functionLabel(file, owner),
+						useFrame: context.reach.kinds.has("useFrame"),
 					});
 			}
 		}
@@ -291,14 +344,24 @@ const cameraTransformInXr = defineRule(
 			report({
 				file: group.file,
 				node: group.first,
-				message: l(
-					`描画ループ（${group.label}）の中で ${group.target} の位置や向きを書き換えています（${group.count}箇所）。XRセッション中はヘッドセットの姿勢で上書きされるため反映されません。`,
-					`The render loop (${group.label}) writes the position or orientation of ${group.target} (${group.count} place(s)). During an XR session these are overwritten by the headset pose and have no effect.`,
-				),
-				hint: l(
-					"通常表示だけの演出なら `if (!renderer.xr.isPresenting)` で囲んでください。XRでも視点を動かすなら、カメラをGroup（リグ）の子にしてリグを動かします。ただし視点を強制的に動かすと酔いの原因になります。",
-					"If this is a desktop-only effect, wrap it in `if (!renderer.xr.isPresenting)`. To move the viewpoint in XR as well, parent the camera to a Group (rig) and move the rig, keeping in mind that forced viewpoint motion causes discomfort.",
-				),
+				message: group.useFrame
+					? l(
+							`useFrame（${group.label}）の中で ${group.target} の位置や向きを書き換えています（${group.count}箇所）。XRセッション中はヘッドセットの姿勢で上書きされるため反映されません。`,
+							`useFrame (${group.label}) writes the position or orientation of ${group.target} (${group.count} place(s)). During an XR session these are overwritten by the headset pose and have no effect.`,
+						)
+					: l(
+							`描画ループ（${group.label}）の中で ${group.target} の位置や向きを書き換えています（${group.count}箇所）。XRセッション中はヘッドセットの姿勢で上書きされるため反映されません。`,
+							`The render loop (${group.label}) writes the position or orientation of ${group.target} (${group.count} place(s)). During an XR session these are overwritten by the headset pose and have no effect.`,
+						),
+				hint: project.usesR3F
+					? l(
+							"通常表示だけの演出なら、XRセッション中は実行しないようにしてください（`if (state.gl.xr.isPresenting) return` など）。XRでも視点を動かすなら <XROrigin> を動かします。ただし視点を強制的に動かすと酔いの原因になります。",
+							"If this is a desktop-only effect, skip it during XR sessions (for example `if (state.gl.xr.isPresenting) return`). To move the viewpoint in XR as well, move <XROrigin>, keeping in mind that forced viewpoint motion causes discomfort.",
+						)
+					: l(
+							"通常表示だけの演出なら `if (!renderer.xr.isPresenting)` で囲んでください。XRでも視点を動かすなら、カメラをGroup（リグ）の子にしてリグを動かします。ただし視点を強制的に動かすと酔いの原因になります。",
+							"If this is a desktop-only effect, wrap it in `if (!renderer.xr.isPresenting)`. To move the viewpoint in XR as well, parent the camera to a Group (rig) and move the rig, keeping in mind that forced viewpoint motion causes discomfort.",
+						),
 				data: { camera: group.target, writes: group.count },
 			});
 		}
@@ -417,19 +480,71 @@ const forcedCameraRotation = defineRule(
 			"Rotating the object that holds the camera (the camera rig) turns the view regardless of the user's head. Tilting the horizon or rotating continuously causes discomfort. Meta's guidelines ask to prefer snap turning and to avoid unnatural camera motion.",
 		),
 		references: [BUDGET_REFERENCES.metaComfort],
+		r3f: {
+			description: l(
+				"<XROrigin> はユーザーの立ち位置そのものです。これを回すと、ユーザーの頭の動きと関係なく視界が回ります。水平が傾く回転や、連続して回り続ける回転は酔いの原因になります。Metaのガイドラインは、スナップ回転を優先し、不自然なカメラの動きを避けるよう求めています。",
+				"<XROrigin> is where the user stands. Rotating it turns the view regardless of the user's head. Tilting the horizon or rotating continuously causes discomfort. Meta's guidelines ask to prefer snap turning and to avoid unnatural camera motion.",
+			),
+		},
 	},
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
 		const rigs = project.rigPaths;
-		if (rigs.size === 0) {
+		const origins = project.r3f.origins;
+		if (rigs.size === 0 && origins.length === 0) {
 			return l(
-				"カメラリグ（camera を子に持つオブジェクト）が見つかりません。",
-				"No camera rig (an object that holds the camera) was found.",
+				"カメラリグ（camera を子に持つオブジェクト、または <XROrigin>）が見つかりません。",
+				"No camera rig (an object that holds the camera, or <XROrigin>) was found.",
 			);
 		}
+
+		// <XROrigin rotation={[x, y, z]}> のように、最初から傾けている場合
+		for (const { file, element } of origins) {
+			const rotation = numberTuple(jsxAttribute(element, "rotation")?.value);
+			const x = rotation ? rotation[0] : jsxNumber(element, "rotation-x");
+			const z = rotation ? rotation[2] : jsxNumber(element, "rotation-z");
+			const tilted = [x, z].some((value) => typeof value === "number" && value !== 0);
+			if (!tilted) continue;
+			report({
+				file,
+				node: element.openingElement,
+				severity: "error",
+				message: l(
+					"<XROrigin> を前後または左右に傾けています。視界の水平が傾くと強い酔いにつながります。",
+					"<XROrigin> is pitched or rolled. Tilting the horizon is a strong trigger for motion sickness.",
+				),
+				hint: l(
+					"<XROrigin> の回転は垂直軸まわり（rotation-y）だけにしてください。乗り物の傾きなどは、周囲のオブジェクトを動かして表現します。",
+					"Rotate <XROrigin> only around the vertical axis (rotation-y). Express vehicle tilt and similar effects by moving the surrounding objects.",
+				),
+				data: { rig: "XROrigin", kind: "tilt" },
+			});
+		}
+
+		// useXRControllerLocomotion の回転は、既定ではスナップターン（45度ずつ）
+		for (const { file, args, node } of locomotionCalls(project)) {
+			const rotation = unwrap(args[2]);
+			if (rotation?.type !== "ObjectExpression") continue;
+			if (stringValue(objectPropertyValue(rotation, "type")) !== "smooth") continue;
+			report({
+				file,
+				node,
+				severity: "warning",
+				message: l(
+					'useXRControllerLocomotion の回転を type: "smooth" にしています（スムーズターン）。視界が連続して回ると酔いやすくなります。',
+					'useXRControllerLocomotion uses type: "smooth" for rotation (smooth turning). A continuously turning view is uncomfortable for many users.',
+				),
+				hint: l(
+					'既定のスナップターン（type: "snap"）に戻すか、設定で選べるようにしてください。',
+					'Go back to the default snap turning (type: "snap"), or let users choose in settings.',
+				),
+				data: { rig: "useXRControllerLocomotion", kind: "smooth-yaw" },
+			});
+		}
+
 		const reported = new Set<string>();
 		for (const file of project.files) {
-			for (const write of transformWrites(file, (path) => rigs.has(path))) {
+			for (const write of transformWrites(file, rigMatcher(project, file))) {
 				if (write.part !== "rotation" && write.part !== "quaternion") continue;
 				const kind = classifyRotation(project, file, write);
 				if (kind === null) continue;
@@ -518,19 +633,47 @@ const smoothLocomotion = defineRule(
 			"Moving the camera rig every frame (smooth locomotion) moves the view while the body stays still, which some users cannot tolerate. Meta's guidelines ask to prefer options such as teleportation and to avoid sudden acceleration.",
 		),
 		references: [BUDGET_REFERENCES.metaComfort],
+		r3f: {
+			description: l(
+				"<XROrigin> を毎フレーム動かす移動（スムーズ移動）は、体が動いていないのに視界だけが動くため、酔いやすい人がいます。useXRControllerLocomotion もこの方式です。Metaのガイドラインは、テレポートなどの選択肢を優先し、急な加速を避けるよう求めています。",
+				"Moving <XROrigin> every frame (smooth locomotion) moves the view while the body stays still, which some users cannot tolerate. useXRControllerLocomotion works this way too. Meta's guidelines ask to prefer options such as teleportation and to avoid sudden acceleration.",
+			),
+		},
 	},
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
 		const rigs = project.rigPaths;
 		if (rigs.size === 0) {
 			return l(
-				"カメラリグ（camera を子に持つオブジェクト）が見つかりません。",
-				"No camera rig (an object that holds the camera) was found.",
+				"カメラリグ（camera を子に持つオブジェクト、または <XROrigin>）を動かすコードが見つかりません。",
+				"No code that moves a camera rig (an object that holds the camera, or <XROrigin>) was found.",
 			);
 		}
+
+		// useXRControllerLocomotion は、スティックで <XROrigin> を連続的に動かす
+		const offersTeleport = project.r3f.importsFromXr(
+			new Set(["TeleportTarget", "TeleportationPlane", "useTeleportation"]),
+		);
+		for (const { file, args, node } of locomotionCalls(project)) {
+			if (offersTeleport || booleanValue(args[1]) === false) continue;
+			report({
+				file,
+				node,
+				message: l(
+					"useXRControllerLocomotion で、スティックによるスムーズ移動を行っています。テレポートなどの別の移動手段は見つかりません。",
+					"useXRControllerLocomotion provides smooth thumbstick locomotion. No alternative such as teleportation was found.",
+				),
+				hint: l(
+					"<TeleportTarget> によるテレポート移動も用意するか、移動中に視野の周辺を暗くするなど、酔いを抑える選択肢を用意してください。",
+					"Offer teleportation with <TeleportTarget> as well, or comfort options such as darkening the periphery while moving.",
+				),
+				data: { rig: "useXRControllerLocomotion" },
+			});
+		}
+
 		const reported = new Set<string>();
 		for (const file of project.files) {
-			for (const write of transformWrites(file, (path) => rigs.has(path))) {
+			for (const write of transformWrites(file, rigMatcher(project, file))) {
 				if (write.part !== "position") continue;
 				const context = project.loopContext(file, write.node);
 				if (!context) continue;
@@ -546,10 +689,15 @@ const smoothLocomotion = defineRule(
 				report({
 					file,
 					node: write.node,
-					message: l(
-						`カメラリグ（${write.target}）を描画ループの中で移動させています（スムーズ移動）。`,
-						`The camera rig (${write.target}) is moved in the render loop (smooth locomotion).`,
-					),
+					message: context.reach.kinds.has("useFrame")
+						? l(
+								`カメラリグ（${write.target}）を useFrame の中で毎フレーム移動させています（スムーズ移動）。`,
+								`The camera rig (${write.target}) is moved every frame inside useFrame (smooth locomotion).`,
+							)
+						: l(
+								`カメラリグ（${write.target}）を描画ループの中で移動させています（スムーズ移動）。`,
+								`The camera rig (${write.target}) is moved in the render loop (smooth locomotion).`,
+							),
 					hint: l(
 						"テレポート移動を用意するか、移動中に視野の周辺を暗くするなど、酔いを抑える選択肢を用意してください。急な加速と減速、ユーザーの操作によらない移動は避けます。",
 						"Offer teleportation, or comfort options such as darkening the periphery while moving. Avoid sudden acceleration and deceleration, and movement the user did not initiate.",
@@ -577,9 +725,49 @@ const cameraStartPose = defineRule(
 			"XRセッション中のカメラは参照空間の原点を基準にヘッドセットの姿勢で動きます。通常表示のために設定した camera.position はXRでは使われないため、ユーザーは原点から体験を始めます。原点にモデルが置かれていると、その中に立つことになります。",
 			"In an XR session the camera follows the headset pose relative to the reference-space origin. The camera.position set for the desktop view is not used, so users start at the origin. If a model sits at the origin, they start inside it.",
 		),
+		r3f: {
+			description: l(
+				"XRセッション中のカメラは参照空間の原点を基準にヘッドセットの姿勢で動きます。<Canvas camera={{ position }}> で決めた通常表示用の位置はXRでは使われないため、ユーザーは原点から体験を始めます。開始位置は <XROrigin> で決めます。",
+				"In an XR session the camera follows the headset pose relative to the reference-space origin. The desktop position from <Canvas camera={{ position }}> is not used, so users start at the origin. The starting position is set with <XROrigin>.",
+			),
+		},
 	},
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
+
+		// React Three Fiber: <XROrigin> もリグもなければ、XRでの開始位置は原点になる
+		const r3f = project.r3f;
+		if (r3f.origins.length === 0 && r3f.rigPaths.size === 0) {
+			for (const setting of r3f.cameraSettings) {
+				const position = setting.position;
+				if (!position) continue;
+				const [x, y, z] = position;
+				if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") continue;
+				if (Math.hypot(x, z) <= 1 && y >= 0 && y <= 3) continue;
+				report({
+					file: setting.file,
+					node: setting.node,
+					message: l(
+						`${setting.label} の position を (${x}, ${y}, ${z}) に設定していますが、XRセッション中はこの位置は使われません。ユーザーは参照空間の原点（床の上の 0, 0, 0）から体験を始めます。`,
+						`${setting.label} sets position to (${x}, ${y}, ${z}), but this position is not used during an XR session. Users start at the reference-space origin (0, 0, 0 on the floor).`,
+					),
+					hint:
+						r3f.api === "v5"
+							? l(
+									"XRでの開始位置を変えるには、useXR((state) => state.player) で取得したグループの位置を設定してください。原点付近に立って違和感のない配置かも確認します。",
+									"To change the XR starting position, position the group returned by useXR((state) => state.player). Also check that standing at the origin makes sense for the scene.",
+								)
+							: l(
+									`XRでの開始位置を変えるには、<XROrigin position={[${x}, 0, ${z}]} /> のように <XROrigin> を置いてください。原点付近に立って違和感のない配置かも確認します。`,
+									`To change the XR starting position, place an <XROrigin>, for example <XROrigin position={[${x}, 0, ${z}]} />. Also check that standing at the origin makes sense for the scene.`,
+								),
+					data: { x, y, z },
+				});
+			}
+		}
+
+		// XRをR3Fだけで扱う構成では、new PerspectiveCamera() で作ったカメラは別のレンダラーのもの
+		if (project.xrOnlyOnR3F) return undefined;
 		const done = new Set<string>();
 		for (const file of project.files) {
 			for (const write of transformWrites(file, (path) => project.cameraPaths.has(path))) {
@@ -633,6 +821,15 @@ const nearPlane = defineRule(
 	},
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
+		// @react-three/xr v6 は、セッション中の描画カメラを gl.xr.getCamera() に差し替える。
+		// このカメラの near は既定値のままなので、Canvasのカメラの near はXRに影響しない。
+		const r3f = project.r3f;
+		if (r3f.api === "v6" && project.xrOnlyOnR3F) {
+			return l(
+				"@react-three/xr v6 は、XRセッション中はXR用のカメラに差し替えるため、Canvasのカメラの near は使われません。",
+				"@react-three/xr v6 switches to its own XR camera during a session, so the near plane of the Canvas camera is not used.",
+			);
+		}
 		const check = (file: FileModel, node: Node, valueNode: Node | null | undefined) => {
 			const near = numberValue(valueNode);
 			if (near === null || near <= NEAR_MAX) return;
@@ -661,6 +858,20 @@ const nearPlane = defineRule(
 				if (!project.isCameraPath(path.slice(0, -".near".length))) continue;
 				check(file, node, node.right);
 			}
+		}
+		// <Canvas camera={{ near }}> と <PerspectiveCamera makeDefault near>
+		for (const setting of r3f.cameraSettings) {
+			if (setting.near === null || setting.near <= NEAR_MAX) continue;
+			report({
+				file: setting.file,
+				node: setting.node,
+				message: l(
+					`${setting.label} の near が ${setting.near} です。XRでは ${setting.near}m より手前が描画されず、手やコントローラー、近くのUIが欠けて見えます。`,
+					`${setting.label} sets near to ${setting.near}. In XR nothing closer than ${setting.near} m is drawn, so hands, controllers and nearby UI get clipped.`,
+				),
+				hint: l("near は 0.1 以下にしてください。", "Use a near value of 0.1 or less."),
+				data: { near: setting.near },
+			});
 		}
 		return undefined;
 	},
@@ -700,6 +911,43 @@ const DISORIENTING_EFFECTS: Record<string, { ja: string; en: string }> = {
 	},
 };
 
+const BLUR = {
+	ja: "ぼかしは、ユーザーが実際に見ている場所と関係なく視界の一部をぼかします。",
+	en: "Blur softens parts of the view regardless of where the user is actually looking.",
+};
+const DISTORTION = {
+	ja: "視界全体を突然ずらしたり、波打たせたりします。",
+	en: "It suddenly shifts or ripples the whole view.",
+};
+const SCREEN_PATTERN = {
+	ja: "画面に固定された模様は、顔に貼り付いているように見えます。",
+	en: "A pattern fixed to the display looks as if it were stuck to the face.",
+};
+
+/** @react-three/postprocessing の効果のうち、ヘッドセットでは不快感につながりやすいもの。 */
+const DISORIENTING_R3F_EFFECTS: Record<string, { ja: string; en: string }> = {
+	DepthOfField: BLUR,
+	Autofocus: BLUR,
+	TiltShift: BLUR,
+	TiltShift2: BLUR,
+	Glitch: DISTORTION,
+	ShockWave: DISTORTION,
+	WaterEffect: DISTORTION,
+	ChromaticAberration: {
+		ja: "色ずれは、視界の周辺の輪郭をにじませます。",
+		en: "Chromatic aberration smears edges towards the periphery of the view.",
+	},
+	Noise: SCREEN_PATTERN,
+	Scanline: SCREEN_PATTERN,
+	DotScreen: SCREEN_PATTERN,
+	Grid: SCREEN_PATTERN,
+	ASCII: SCREEN_PATTERN,
+	Pixelation: {
+		ja: "ピクセル化は、頭を動かすたびに視界全体をちらつかせます。",
+		en: "Pixelation makes the whole view flicker every time the head moves.",
+	},
+};
+
 const disorientingPostEffects = defineRule(
 	{
 		id: "comfort/disorienting-post-effects",
@@ -715,6 +963,39 @@ const disorientingPostEffects = defineRule(
 	({ project, report }) => {
 		if (!project.usesXr) return SKIP_NO_XR;
 		let found = false;
+
+		// @react-three/postprocessing: <EffectComposer> の子として書いた効果
+		for (const file of project.files) {
+			const elements = file.jsxElements(
+				(name, source) =>
+					source !== null &&
+					isReactPostprocessingSource(source) &&
+					name in DISORIENTING_R3F_EFFECTS,
+			);
+			const reportedEffects = new Set<string>();
+			for (const element of elements) {
+				const name = file.componentOf(element).name;
+				const reason = DISORIENTING_R3F_EFFECTS[name];
+				if (!reason || reportedEffects.has(name)) continue;
+				found = true;
+				if (project.r3f.guardedForSession(file, element)) continue;
+				reportedEffects.add(name);
+				report({
+					file,
+					node: element.openingElement,
+					message: l(
+						`<${name}> を使っています。${reason.ja}XRでは酔いや強い違和感の原因になります。`,
+						`<${name}> is used. ${reason.en} In XR this causes sickness and strong discomfort.`,
+					),
+					hint: l(
+						'XRセッション中は、この効果を表示しないようにしてください（セッションがないときだけ描画する、<IfInSessionMode deny={["immersive-vr", "immersive-ar"]}> で囲む、など）。',
+						'Do not render this effect during XR sessions (render it only when there is no session, or wrap it in <IfInSessionMode deny={["immersive-vr", "immersive-ar"]}>).',
+					),
+					data: { effect: name },
+				});
+			}
+		}
+
 		for (const file of project.files) {
 			if (/isPresenting/.test(file.text)) continue;
 			for (const binding of file.imports.values()) {

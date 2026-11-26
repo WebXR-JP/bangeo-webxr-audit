@@ -38,7 +38,20 @@ export interface AuditReport {
 	/** 検査ルートの絶対パス */
 	root: string;
 	generatedAt: string;
-	three: { detected: boolean; version: string | null; reactThreeFiber: boolean };
+	three: {
+		detected: boolean;
+		version: string | null;
+		/** React Three Fiberを使っているか */
+		reactThreeFiber: boolean;
+		/** @react-three/fiber のバージョン */
+		fiberVersion: string | null;
+		/** @react-three/xr のバージョン */
+		reactXrVersion: string | null;
+	};
+	/**
+	 * detected は、XRセッションを開始するコードがこの中にあるか。
+	 * false でも検査は行う（セッションの開始を、外側のプラットフォームが受け持つ構成）。
+	 */
 	webxr: { detected: boolean; modes: string[] };
 	files: { sources: number; assets: number; skipped: string[] };
 	budgets: Budgets;
@@ -82,22 +95,10 @@ export async function auditProject(options: AuditOptions = {}): Promise<AuditRep
 				"No Three.js code was found. This tool only audits WebXR content built with Three.js.",
 			),
 		);
-	} else if (!project.usesXr) {
-		notes.push(
-			l(
-				"WebXRを使うコード（renderer.xr.enabled、VRButton、requestSession など）が見つかりませんでした。WebXRに関する検査の多くは対象外になります。",
-				"No WebXR usage was found (renderer.xr.enabled, VRButton, requestSession and so on). Most WebXR checks do not apply.",
-			),
-		);
 	}
-	if (project.usesR3F) {
-		notes.push(
-			l(
-				"React Three Fiber（@react-three/fiber、@react-three/xr）の書き方は、ソースコードの検査では扱いません。",
-				"React Three Fiber code (@react-three/fiber, @react-three/xr) is not covered by the source checks.",
-			),
-		);
-	}
+	// セッションを開始するコードがなくても、何も言わない。開始をプラットフォームが受け持つ
+	// ワールドでは普通の構成で、XRセッション中のはまりどころ（pitfall/）はその場合も検査している。
+	// 見つかったかどうかは webxr.detected に、対象外になった検査とその理由は各チェックの skipReason に入る。
 	if (source.parseProblems.length > 0) {
 		const files = [...new Set(source.parseProblems.map((problem) => problem.file))];
 		notes.push(
@@ -125,6 +126,8 @@ export async function auditProject(options: AuditOptions = {}): Promise<AuditRep
 			detected: project.usesThree,
 			version: project.environment.threeVersion ?? null,
 			reactThreeFiber: project.usesR3F,
+			fiberVersion: project.usesR3F ? (project.environment.fiberVersion ?? null) : null,
+			reactXrVersion: project.r3f.usesReactXr ? (project.environment.reactXrVersion ?? null) : null,
 		},
 		webxr: {
 			detected: project.usesXr,

@@ -1,0 +1,15 @@
+{
+	"name": "broken-r3f",
+	"private": true,
+	"type": "module",
+	"description": "Deliberately broken React Three Fiber sample for Bangeo WebXR Audit",
+	"dependencies": {
+		"@react-three/drei": "^10.7.7",
+		"@react-three/fiber": "^9.5.0",
+		"@react-three/postprocessing": "^3.0.4",
+		"@react-three/xr": "^6.6.29",
+		"react": "^19.0.0",
+		"react-dom": "^19.0.0",
+		"three": "^0.187.0"
+	}
+}

@@ -9,7 +9,9 @@ import { applyFixes, planFixes } from "../fix/apply.js";
 import { formatFeatureCatalogHtml, formatHtml } from "../reporters/html.js";
 import { formatJson } from "../reporters/json.js";
 import { formatMarkdown } from "../reporters/markdown.js";
+import { findPitfall, formatPitfall, formatPitfallGuide } from "../reporters/pitfalls.js";
 import { formatText } from "../reporters/text.js";
+import { pitfalls } from "../source/pitfalls/index.js";
 
 export interface CliIo {
 	stdout: (text: string) => void;
@@ -21,7 +23,7 @@ export interface CliIo {
 }
 
 interface CliOptions {
-	command: "audit" | "features" | "help" | "version";
+	command: "audit" | "features" | "pitfalls" | "help" | "version";
 	target: string;
 	fix: boolean;
 	dryRun: boolean;
@@ -47,12 +49,14 @@ Three.jsで作ったWebXRコンテンツを診断し、直せる問題を修正�
 使い方:
   bangeo webxr audit [パス] [オプション]     プロジェクトを検査する
   bangeo webxr features [ファイル]           WebXR機能の図解だけを書き出す（既定は ${DEFAULT_CATALOG}）
+  bangeo webxr pitfalls [名前|ファイル.md]   XRセッション中のはまりどころと直し方を表示する
 
 オプション:
   --fix                 安全に自動修正できる問題を修正する
   --dry-run             --fix と併用し、書き込まずに修正内容だけを表示する
   --report [ファイル]   図解つきのレポートを書き出す（.html / .md / .json、既定は ${DEFAULT_REPORT}）
   --json                結果をJSONで標準出力に書く（エージェントやCI向け）
+  --pitfall             XRセッション中のはまりどころだけを検査する
   --comfort             快適性だけを検査する（--performance --session --input --visibility --compatibility も同様）
   --only <一覧>         検査するカテゴリーをカンマ区切りで指定する
   --device <名前>       描画予算の基準にする端末（${Object.keys(DEVICE_BUDGETS).join(" / ")}）
@@ -72,12 +76,14 @@ Audit WebXR content built with Three.js and fix what can be fixed safely.
 Usage:
   bangeo webxr audit [path] [options]     Audit a project
   bangeo webxr features [file]            Write only the illustrated feature guide (default ${DEFAULT_CATALOG})
+  bangeo webxr pitfalls [name|file.md]    Show the pitfalls inside an XR session and how to fix them
 
 Options:
   --fix                 Fix the problems that can be fixed safely
   --dry-run             With --fix, show the changes without writing them
   --report [file]       Write an illustrated report (.html / .md / .json, default ${DEFAULT_REPORT})
   --json                Print the result as JSON to stdout (for agents and CI)
+  --pitfall             Check only the pitfalls inside an XR session
   --comfort             Check comfort only (also --performance --session --input --visibility --compatibility)
   --only <list>         Comma-separated categories to check
   --device <name>       Device used for the rendering budget (${Object.keys(DEVICE_BUDGETS).join(" / ")})
@@ -114,6 +120,9 @@ export function parseArgs(argv: string[]): CliOptions {
 	if (args[0] === "features") {
 		args.shift();
 		options.command = "features";
+	} else if (args[0] === "pitfalls") {
+		args.shift();
+		options.command = "pitfalls";
 	} else if (args[0] === "audit") {
 		args.shift();
 	}
@@ -255,6 +264,37 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 				? `WebXR機能の図解を書き出しました: ${file}\n`
 				: `Feature guide written to: ${file}\n`,
 		);
+		return 0;
+	}
+
+	if (options.command === "pitfalls") {
+		// 監査をせず、はまりどころの説明を出す。名前を渡すとその1件、.md を渡すとファイルに書き出す
+		const wanted = options.target === "." ? null : options.target;
+		if (wanted !== null && /\.md$/i.test(wanted)) {
+			const file = path.resolve(io.cwd, wanted);
+			await writeFile(file, formatPitfallGuide(lang), "utf8");
+			io.stdout(
+				lang === "ja"
+					? `はまりどころの説明を書き出しました: ${file}\n`
+					: `Pitfall guide written to: ${file}\n`,
+			);
+			return 0;
+		}
+		if (wanted === null) {
+			io.stdout(formatPitfallGuide(lang));
+			return 0;
+		}
+		const pitfall = findPitfall(wanted);
+		if (!pitfall) {
+			const known = pitfalls.map((item) => item.name).join(", ");
+			io.stderr(
+				lang === "ja"
+					? `その名前のはまりどころはありません: ${wanted}（あるもの: ${known}）\n`
+					: `No pitfall with that name: ${wanted} (known: ${known})\n`,
+			);
+			return 2;
+		}
+		io.stdout(formatPitfall(pitfall, lang));
 		return 0;
 	}
 

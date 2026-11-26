@@ -14,6 +14,7 @@ export type Severity = "error" | "warning" | "info";
 
 export type Category =
 	| "session"
+	| "pitfall"
 	| "compatibility"
 	| "input"
 	| "comfort"
@@ -52,6 +53,42 @@ export interface Fix {
 	edits: TextEdit[];
 }
 
+/**
+ * はまりどころを、どこまで確かめたか。
+ * - device: 実機で起き、直したあとに直ったことまで実機で確かめた
+ * - source: ブラウザーやライブラリのソースコードを読んで確かめた
+ * - docs: 仕様や公式のドキュメントに書かれている
+ */
+export type EvidenceLevel = "device" | "source" | "docs";
+
+export interface PitfallEvidence {
+	level: EvidenceLevel;
+	/** 確かめた日（YYYY-MM-DD） */
+	date: string;
+	/** どの端末・ブラウザーで起きたか。または、どの資料で確かめたか */
+	where: L10n;
+	/** ヘッドセットを使わずに再現する方法。分かっている場合だけ書く */
+	reproduce?: L10n;
+}
+
+/**
+ * はまりどころの説明。ふつうのページでは動くのに、XRセッションの中では止まる・表示されない書き方について、
+ * どう見えるか、なぜ起きるか、どう直すかをまとめたもの。
+ */
+export interface PitfallInfo {
+	/** ユーザーにはどう見えるか */
+	symptom: L10n;
+	/** なぜ起きるか */
+	cause: L10n;
+	/** 直し方 */
+	fix: L10n;
+	/** `--fix` が書き換える内容。自動修正がない項目には付かない */
+	autofix?: L10n;
+	/** 直す前と直した後のコード */
+	recipe?: { before: string; after: string };
+	evidence: PitfallEvidence;
+}
+
 export interface RuleMeta {
 	id: string;
 	layer: Layer;
@@ -63,6 +100,8 @@ export interface RuleMeta {
 	description: L10n;
 	/** 根拠にした資料のURL */
 	references?: string[];
+	/** はまりどころの検査のときだけ付く説明 */
+	pitfall?: PitfallInfo;
 }
 
 export type FindingData = Record<string, string | number | boolean | null>;
@@ -107,6 +146,7 @@ export interface AuditSummary {
 
 export const CATEGORIES: readonly Category[] = [
 	"session",
+	"pitfall",
 	"compatibility",
 	"input",
 	"comfort",
@@ -116,6 +156,7 @@ export const CATEGORIES: readonly Category[] = [
 
 export const CATEGORY_TITLES: Record<Category, L10n> = {
 	session: { ja: "WebXRセッション処理", en: "WebXR session handling" },
+	pitfall: { ja: "XRセッション中のはまりどころ", en: "Pitfalls inside an XR session" },
 	compatibility: { ja: "互換性", en: "Compatibility" },
 	input: { ja: "操作性（コントローラー・ハンド入力）", en: "Input (controllers and hands)" },
 	comfort: { ja: "快適性", en: "Comfort" },
@@ -124,3 +165,9 @@ export const CATEGORY_TITLES: Record<Category, L10n> = {
 };
 
 export const SEVERITY_ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+
+export const EVIDENCE_LABELS: Record<EvidenceLevel, L10n> = {
+	device: { ja: "実機で確認", en: "confirmed on a device" },
+	source: { ja: "ソースコードで確認", en: "confirmed in source code" },
+	docs: { ja: "資料で確認", en: "documented" },
+};

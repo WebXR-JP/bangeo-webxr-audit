@@ -1,7 +1,13 @@
 import type { AuditReport } from "../audit.js";
 import { pick } from "../core/i18n.js";
 import { categoryStatus } from "../core/report.js";
-import { CATEGORIES, CATEGORY_TITLES, type CheckStatus, type Lang } from "../core/types.js";
+import {
+	CATEGORIES,
+	CATEGORY_TITLES,
+	type CheckStatus,
+	EVIDENCE_LABELS,
+	type Lang,
+} from "../core/types.js";
 import { FEATURE_BY_ID, featureCode } from "../features/catalog.js";
 import { isInUse } from "../features/detect.js";
 
@@ -114,8 +120,12 @@ export function formatText(report: AuditReport, options: TextOptions): string {
 			if (!hasFindings && !options.verbose) continue;
 			const fixable = check.findings.some((finding) => finding.fix);
 			const tag = fixable ? ` ${paint("36", `[${pick(TEXT.fixable, lang)}]`)}` : "";
+			// はまりどころは、どこまで確かめた話かを添える
+			const evidence = check.rule.pitfall
+				? ` ${dim(`[${pick(EVIDENCE_LABELS[check.rule.pitfall.evidence.level], lang)}]`)}`
+				: "";
 			out.push(
-				`  ${icon(check.status)} ${pick(check.rule.title, lang)} ${dim(check.rule.id)}${tag}`,
+				`  ${icon(check.status)} ${pick(check.rule.title, lang)} ${dim(check.rule.id)}${evidence}${tag}`,
 			);
 			if (check.status === "skipped" && check.skipReason) {
 				out.push(`      ${dim(pick(check.skipReason, lang))}`);

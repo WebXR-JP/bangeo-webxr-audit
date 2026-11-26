@@ -13,6 +13,7 @@ import {
 	CATEGORY_TITLES,
 	type CheckResult,
 	type CheckStatus,
+	EVIDENCE_LABELS,
 	type Lang,
 } from "../core/types.js";
 import {
@@ -127,13 +128,14 @@ const UI = {
 		ja: "コードから読み取った構成です。それぞれが何なのか、ユーザーにどう見えるのかを図で示します。",
 		en: "Read from the code. Each figure shows what the feature is and how it looks to the user.",
 	},
+	// セッションを外側が開始するワールドでは、開始するコードがないのが普通。足りないとは言わない
 	featuresEmpty: {
-		ja: "XR機能を使うコードは見つかりませんでした。VRButton.createButton(renderer) を追加すると、没入型VRの入り口ができます。",
-		en: "No XR feature usage was found. Adding VRButton.createButton(renderer) creates an entry into immersive VR.",
+		ja: "XRセッションを開始するコードは、このプロジェクトの中にありません。セッションの開始をプラットフォームが受け持つ構成なら、このままで問題ありません。自分で開始する場合は、VRButton.createButton(renderer) を追加すると、没入型VRの入り口ができます。",
+		en: "This project has no code that starts an XR session. That is fine when a platform starts the session for it. To start one yourself, add VRButton.createButton(renderer) to create an entry into immersive VR.",
 	},
 	featuresEmptyR3F: {
-		ja: "XR機能を使うコードは見つかりませんでした。createXRStore() でストアを作り、<Canvas> の中に <XR store={store}> を置いて store.enterVR() を呼ぶと、没入型VRに入れます。",
-		en: "No XR feature usage was found. Create a store with createXRStore(), put <XR store={store}> inside <Canvas> and call store.enterVR() to enter immersive VR.",
+		ja: "XRセッションを開始するコードは、このプロジェクトの中にありません。セッションの開始をプラットフォームが受け持つ構成なら、このままで問題ありません。自分で開始する場合は、createXRStore() でストアを作り、<Canvas> の中に <XR store={store}> を置いて store.enterVR() を呼びます。",
+		en: "This project has no code that starts an XR session. That is fine when a platform starts the session for it. To start one yourself, create a store with createXRStore(), put <XR store={store}> inside <Canvas> and call store.enterVR().",
 	},
 	defaultNoteR3F: {
 		ja: "@react-three/xr が自動で要求しています。",
@@ -150,6 +152,7 @@ const UI = {
 	findings: { ja: "件の指摘", en: "finding(s)" },
 	items: { ja: "項目", en: "checks" },
 	autoFix: { ja: "自動修正できます", en: "Auto-fixable" },
+	evidence: { ja: "確かめ方", en: "Evidence" },
 	skipped: { ja: "対象外の項目", en: "Checks that did not apply" },
 	othersHead: { ja: "そのほかのXR機能", en: "Other XR features" },
 	othersLead: {
@@ -252,10 +255,19 @@ ${finding.fix ? `<p class="fix"><strong>${pick(UI.autoFix, lang)}</strong> ${esc
 </li>`;
 		})
 		.join("\n");
+	// はまりどころは、どこまで確かめた話かを添える
+	const pitfall = check.rule.pitfall;
+	const evidence = pitfall
+		? `\n<p class="why">${esc(
+				lang === "ja"
+					? `${pick(UI.evidence, lang)}: ${pick(EVIDENCE_LABELS[pitfall.evidence.level], lang)}（${pitfall.evidence.date}）。${pick(pitfall.evidence.where, lang)}`
+					: `${pick(UI.evidence, lang)}: ${pick(EVIDENCE_LABELS[pitfall.evidence.level], lang)} (${pitfall.evidence.date}). ${pick(pitfall.evidence.where, lang)}`,
+			)}</p>`
+		: "";
 	return `<li class="row row--${check.status}"><details open>
 <summary>${head}</summary>
 <div class="row-body">
-<p class="why">${esc(pick(check.rule.description, lang))}</p>
+<p class="why">${esc(pick(check.rule.description, lang))}</p>${evidence}
 <ul class="findings">${findings}</ul>
 </div>
 </details></li>`;

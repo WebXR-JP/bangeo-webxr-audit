@@ -1,0 +1,12 @@
+{
+	"name": "broken-world",
+	"private": true,
+	"type": "module",
+	"description": "Deliberately broken world sample (no session code of its own) for Bangeo WebXR Audit",
+	"dependencies": {
+		"@react-three/fiber": "^9.5.0",
+		"react": "^19.0.0",
+		"react-dom": "^19.0.0",
+		"three": "^0.187.0"
+	}
+}

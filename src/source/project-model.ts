@@ -241,11 +241,27 @@ export class ProjectModel {
 					const path = pathOf(node.left);
 					if (path === null || !/(^|\.)xr\.enabled$/.test(path)) continue;
 					if (booleanValue(node.right) === false) continue;
+					if (this.restoresXrEnabled(file, node.right)) continue;
 					out.push({ file, node });
 				}
 			}
 			return out;
 		});
+	}
+
+	/**
+	 * 退避しておいた値を戻しているだけか。
+	 * 別の描画先に描くあいだだけXRを切る書き方（`const was = gl.xr.enabled; gl.xr.enabled = false; …;
+	 * gl.xr.enabled = was;`）は、XRを有効にする指定ではない。セッションを外側が開始するワールドにもある。
+	 */
+	private restoresXrEnabled(file: FileModel, value: Node): boolean {
+		const saved = pathOf(value);
+		if (saved === null) return false;
+		const values = file.valuesOf(saved);
+		return (
+			values.length > 0 &&
+			values.every((initial) => /(^|\.)xr\.enabled$/.test(pathOf(initial) ?? ""))
+		);
 	}
 
 	get xrEnabled(): boolean {

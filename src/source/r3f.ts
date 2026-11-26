@@ -188,7 +188,7 @@ const POINTER_HANDLERS = new Set([
 ]);
 
 /** R3Fが3Dオブジェクトとして扱う組み込み要素。 */
-const OBJECT_ELEMENTS = new Set([
+export const OBJECT_ELEMENTS: ReadonlySet<string> = new Set([
 	"mesh",
 	"group",
 	"primitive",

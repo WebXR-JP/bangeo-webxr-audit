@@ -1,17 +1,42 @@
 # Bangeo WebXR Audit
 
-> Audit and fix WebXR experiences built with Three.js. Automatically detect issues with usability, comfort, performance, and compatibility, even without a VR headset. Built for developers and AI agents.
+> Audit and fix WebXR experiences built with Three.js. Finds code that works on a normal page but breaks inside an XR session, and checks usability, comfort, performance, and compatibility, even without a VR headset. Built for developers and AI agents.
 
-Three.jsで制作されたWebXRコンテンツの品質を自動診断し、問題の検出と修正を支援するオープンソースツールです。VR機器がなくても、視認性・操作性・快適性・描画パフォーマンス・互換性を検査できます。CLIやAIエージェントから利用できます。
+Three.jsで作ったWebXRコンテンツのソースコードを調べて、ヘッドセットで見たときに起きる問題を見つけ、直し方を示すオープンソースツールです。VR機器がなくても使えます。CLIやAIエージェントから利用できます。
 
-対象はThree.jsとWebXRの組み合わせに絞っています。素のThree.jsで書いたコードと、React Three Fiber（`@react-three/fiber` と `@react-three/xr`）で書いたコードの両方に対応しています。
+## 何を見つけるか
+
+たとえば、次の不具合です。Picoで、VRに入ってから読み込む写真が1枚も表示されませんでした。VRに入る前に読み込んだ写真は表示され、ふつうのページでも表示されます。原因は、画像の `decode()` が終わるのを待ってから表示していたことでした。単体VRのヘッドセットでは、XRセッション中はページ本体が描かれず、Chromium 138までは、そのあいだ `decode()` が終わりません。
+
+PCで開いて確かめても、この不具合には気づけません。このツールは、同じ書き方をソースコードから見つけます。
+
+```text
+✕ XRセッション中のはまりどころ
+  ✕ 画像の decode() を、上限なしに待っていない pitfall/image-decode-wait [実機で確認] [自動修正できます]
+      World.jsx:14:8
+      画像の decode() が終わるのを待っています。Chromium 138までを土台にした単体VRのブラウザー（Picoで確認）では、…
+      → 画像を fetch() と createImageBitmap() で読み込んでください（Three.jsなら ImageBitmapLoader）。…
+```
+
+検査は2種類あります。
+
+| 種類             | 何を調べるか                                                                                                                | 検査の名前                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **はまりどころ** | ふつうのページでは動くのに、XRセッションに入ると止まる、表示されない書き方。実機で起きた不具合をもとに、1件ずつ足しています | `pitfall/…`（2項目）                                                |
+| **品質の検査**   | セッションの始め方、互換性、操作性、快適性、視認性、描画パフォーマンス                                                      | `session/…` `comfort/…` など（27項目。React Three Fiberでは28項目） |
+
+対象はThree.jsとWebXRの組み合わせです。素のThree.jsで書いたコードと、React Three Fiber（`@react-three/fiber` と `@react-three/xr`）で書いたコードの両方に対応しています。
+
+XRセッションを開始するコードが、プロジェクトの中になくても検査できます。セッションの開始をプラットフォームが受け持つワールドでは、はまりどころの検査が中心になります。
 
 ## できること
 
-- **検査**: ソースコードを解析し、Three.jsでWebXRを扱うときに起きやすい問題を27項目で調べます。React Three Fiberのプロジェクトでは、同じ項目をR3Fの書き方に読み替え、バージョンの食い違いを調べる1項目を加えた28項目で調べます。
-- **自動修正**: 機械的に安全に直せる問題を `--fix` で書き換えます。`audit` だけなら読み取り専用です。
+- **検査**: ソースコードを解析し、上の2種類を調べます。`audit` だけなら読み取り専用です。
+- **自動修正**: 機械的に安全に直せる問題を `--fix` で書き換えます。
+- **直し方の説明**: はまりどころは、症状、原因、直す前と後のコード、どの端末で確かめたかを1件ずつ説明します（[一覧](skills/bangeo-webxr-audit/pitfalls.md)）。
 - **図解つきレポート**: プロジェクトが使っているXR機能（ハンドトラッキング、参照空間、ポストエフェクトなど）を、動く図と一緒に説明するHTMLを書き出します。
 - **シーンの検査**: 実行中のThree.jsシーンを渡すと、ドローコール数、三角形数、文字の見かけの大きさ、UIまでの距離を調べます。
+- **AIエージェント用のスキル**: 検査 → 原因の確認 → 修正 → 再検査の手順と、はまりどころの直し方を、[skills/bangeo-webxr-audit](skills/bangeo-webxr-audit/SKILL.md) にまとめています。
 
 ## 使い方
 
@@ -48,8 +73,10 @@ npx bangeo webxr audit
 | `bangeo webxr audit --fix --dry-run`     | 書き込まずに、修正する内容だけを表示します                                                              |
 | `bangeo webxr audit --report [ファイル]` | 図解つきレポートを書き出します（`.html` / `.md` / `.json`）                                             |
 | `bangeo webxr audit --json`              | 結果をJSONで標準出力に書きます（エージェントやCI向け）                                                  |
+| `bangeo webxr audit --pitfall`           | はまりどころだけを検査します                                                                            |
 | `bangeo webxr audit --comfort`           | 快適性だけを検査します（`--performance` `--session` `--input` `--visibility` `--compatibility` も同様） |
 | `bangeo webxr audit --device quest3`     | 描画予算の基準にする端末を変えます（既定は `quest2`）                                                   |
+| `bangeo webxr pitfalls [名前]`           | 監査をせず、はまりどころの説明を表示します。名前を渡すと、その1件だけを表示します                       |
 | `bangeo webxr features [ファイル]`       | 監査をせず、WebXR機能の図解だけを書き出します                                                           |
 
 終了コードは、エラーなしが0、エラーありが1、実行できなかった場合が2です。`--strict` を付けると警告でも1になります。
@@ -80,6 +107,56 @@ Bangeo WebXR Audit 0.1.0
 
 実行: bangeo webxr audit --fix
 ```
+
+## はまりどころ
+
+ふつうのページでは動くのに、XRセッションに入ると止まる、または表示されない書き方です。実機で起きた不具合を、同じ書き方をほかのプロジェクトでも見つけられるように、1件ずつ検査にしています。
+
+多くは同じ原因で起きます。単体VRのヘッドセットでは、XRセッション中はページ本体が描かれません。そのため、ページ本体の描画に合わせて進む処理は、セッションに入ると止まります。
+
+| 検査                           | 重大度 | 症状                                                               | 確かめ方                       |
+| ------------------------------ | ------ | ------------------------------------------------------------------ | ------------------------------ |
+| `pitfall/image-decode-wait` *  | エラー | XRセッションに入ってから読み込んだ画像が、いつまでも表示されない   | 実機で確認（Pico、2026-11-25） |
+| `pitfall/page-animation-frame` | 警告   | XRセッションに入ると、アニメーションや、フレームを待つ処理が止まる | 資料で確認（MDN、2026-11-26）  |
+
+`*` は `--fix` で自動修正できる項目です。「確かめ方」は、どこまで確かめた話かを表します。「実機で確認」は、実機で起き、直したあとに直ったことまで実機で確かめたものです。「資料で確認」「ソースコードで確認」は、その端末で起きると確かめたものではありません。
+
+症状、原因、直す前と後のコード、ヘッドセットなしで再現する方法は、[はまりどころの一覧](skills/bangeo-webxr-audit/pitfalls.md) にあります。コマンドでも表示できます。
+
+```bash
+npx bangeo webxr pitfalls image-decode-wait
+```
+
+`examples/broken-world` は、XRセッションを開始するコードを持たないワールドのサンプルです。セッションの開始をプラットフォームが受け持つ構成を想定しています。
+
+```text
+Bangeo WebXR Audit 0.1.0
+対象: examples/broken-world · Three.js 0.187.0 · React Three Fiber ^9.5.0 · ソース 1
+
+✕ XRセッション中のはまりどころ
+  ✕ 画像の decode() を、上限なしに待っていない pitfall/image-decode-wait [実機で確認] [自動修正できます]
+      World.jsx:14:8
+      画像の decode() が終わるのを待っています。Chromium 138までを土台にした単体VRのブラウザー（Picoで確認）では、…
+      → 画像を fetch() と createImageBitmap() で読み込んでください（Three.jsなら ImageBitmapLoader）。…
+  ⚠ window.requestAnimationFrame に頼らずに処理を進めている pitfall/page-animation-frame [資料で確認]
+      World.jsx:22:8
+      window.requestAnimationFrame が呼ばれるのを待っています。…
+      World.jsx:65:9
+      window.requestAnimationFrame で回しているループです。…
+✓ 互換性
+✓ 描画パフォーマンス
+
+問題 3件（エラー 1件、警告 2件）
+自動修正できる可能性があるもの 1件
+```
+
+誤って指摘しないために、次の書き方は対象から外します。
+
+- 待ち時間に上限がある書き方。`Promise.race()` でタイマーと競争させている、`withTimeout()` のような名前の関数に渡している、などです。
+- 結果を待っていない書き方。`image.decode()` を呼ぶだけで、終わるのを待たずに先へ進むコードです。
+- XRセッション中かどうかを見て分けているコード。`renderer.xr.isPresenting` などで分岐している場所です。
+- XRを扱うプロジェクトの描画ループ。`session/raf-render-loop` が調べます。
+- 3Dの描画に関わらないファイルの `requestAnimationFrame` ループ。Three.jsもReact Three Fiberも使っていないファイルです。
 
 ## React Three Fiberへの対応
 
@@ -160,11 +237,13 @@ Bangeo WebXR Audit 0.1.0
 | 表示                   | DOMオーバーレイ・レイヤー                                                                        |
 | 描画の設定             | ポストエフェクト・アンチエイリアス・固定中心窩レンダリング・リアルタイムシャドウ                 |
 
-サンプルは [docs/sample-report.html](docs/sample-report.html)（素のThree.jsの監査レポート）、[docs/sample-report-r3f.html](docs/sample-report-r3f.html)（React Three Fiberの監査レポート）、[docs/webxr-features.html](docs/webxr-features.html)（機能の図解だけ）にあります。ブラウザーで開いてください。動きを減らす設定（`prefers-reduced-motion`）では、図は静止した状態で表示されます。
+サンプルは [docs/sample-report.html](docs/sample-report.html)（素のThree.jsの監査レポート）、[docs/sample-report-r3f.html](docs/sample-report-r3f.html)（React Three Fiberの監査レポート）、[docs/sample-report-world.html](docs/sample-report-world.html)（はまりどころを残したワールドの監査レポート）、[docs/webxr-features.html](docs/webxr-features.html)（機能の図解だけ）にあります。ブラウザーで開いてください。動きを減らす設定（`prefers-reduced-motion`）では、図は静止した状態で表示されます。
 
 React Three Fiberのプロジェクトでは、機能の「コードでは」の欄が `store.enterVR()` や `createXRStore({ handTracking: false })` のような、R3Fでの書き方になります。
 
 ## 検査項目
+
+品質の検査の一覧です。はまりどころの検査は「[はまりどころ](#はまりどころ)」の表にあります。
 
 `*` は `--fix` で自動修正できる場合がある項目です。「内容」は素のThree.jsでの書き方で説明しています。React Three Fiberでの読み替えは「[React Three Fiberへの対応](#react-three-fiberへの対応)」の表を見てください。
 
@@ -201,11 +280,17 @@ React Three Fiberのプロジェクトでは、機能の「コードでは」の
 
 ### 自動修正の範囲
 
-`--fix` が書き換えるのは、素のThree.jsのコードに対する次の3種類だけです。それ以外の指摘と、React Three Fiberの指摘には、直し方を表示します。
+`--fix` が書き換えるのは、次の4種類だけです。それ以外の指摘には、直し方を表示します。
+
+素のThree.jsのコードに対する修正（React Three Fiberの指摘には、まだ自動修正がありません）:
 
 - レンダラーの生成直後に `renderer.xr.enabled = true` を追加する
 - ループ関数の中の `requestAnimationFrame(関数)` を消し、起動している箇所を `renderer.setAnimationLoop(関数)` に置き換える。条件付きで予約している場合や `cancelAnimationFrame` を使っている場合は、挙動が変わるため修正しません
 - セッション初期化オプションの `optionalFeatures` に `local-floor` または `hand-tracking` を追加する
+
+どちらの書き方にも当たる修正:
+
+- 画像の `decode()` の待ちを、0.5秒のタイマーとの `Promise.race()` に書き換える（`pitfall/image-decode-wait`）。終わらなくても先へ進むようにする、最小限の修正です。読み込み方は変えません。`createImageBitmap()` で読み込む書き方への変更は、[一覧](skills/bangeo-webxr-audit/pitfalls.md) を見て行ってください
 
 ## 実行中のシーンの検査
 
@@ -273,9 +358,9 @@ rig.rotation.z = bank;
 
 ## AIエージェントからの利用
 
-[skills/bangeo-webxr-audit/SKILL.md](skills/bangeo-webxr-audit/SKILL.md) に、検査 → 原因の確認 → 修正 → 再検査の手順をまとめたSkillがあります。Claude Codeでは `.claude/skills/` に、Codexなどでは `.agents/skills/` にディレクトリーごとコピーして使います。
+[skills/bangeo-webxr-audit/SKILL.md](skills/bangeo-webxr-audit/SKILL.md) に、検査 → 原因の確認 → 修正 → 再検査の手順をまとめたSkillがあります。同じフォルダーの [pitfalls.md](skills/bangeo-webxr-audit/pitfalls.md) に、はまりどころの直し方（直す前と後のコード）が入っています。Claude Codeでは `.claude/skills/` に、Codexなどでは `.agents/skills/` にディレクトリーごとコピーして使います。
 
-エージェントには `--json` の出力を読ませてください。各指摘に、場所・理由・直し方・自動修正の可否が入っています。
+エージェントには `--json` の出力を読ませてください。各指摘に、場所・理由・直し方・自動修正の可否が入っています。はまりどころの検査には、症状・原因・直す前と後のコード・どこまで確かめた話かも入ります（`checks[].pitfall`）。
 
 ## 検査できないことと制約
 
@@ -283,9 +368,13 @@ rig.rotation.z = bank;
 - ソースコードの検査は型情報を使わず、変数名とコードの形から判断します。レンダラーやカメラを独自のラッパーに包んでいる場合は、検出できないことがあります。
 - React Three Fiberの検査は、`<XR>`・`createXRStore`・`useFrame` などの書き方から判断します。`<XR>` を別のパッケージのコンポーネントに包んでいて、それが検査するフォルダーに含まれない場合は、`<XR>` がないと誤って指摘することがあります。
 - `@react-three/xr` のv5とv6は、コードの書き方とインストール済みのバージョンから見分けます。どちらとも決められない場合は、世代によって結果が変わる検査を行いません。
+- はまりどころの検査は、そのコードがXRセッションの中で呼ばれるかどうかまでは分かりません。たとえば、VRに入る前の読み込み画面でだけ `decode()` を待つコードも指摘します。その場合は、理由をコメントに書いて無効化してください。
+- XRセッションを開始するコードがプロジェクトの中にない場合、品質の検査の多くは対象外になります（`--verbose` で、対象外になった検査と理由を表示します）。はまりどころは、その場合も検査します。
 - ページを実際に開いてXRセッションに入る検査と、glTFアセットの検査は、まだありません。
 
 ## しきい値の根拠
+
+はまりどころの根拠（起きた端末、確かめた日、ブラウザーのソースコードや資料のURL）は、[はまりどころの一覧](skills/bangeo-webxr-audit/pitfalls.md) に、1件ずつ書いています。ここでは、品質の検査で使うしきい値の根拠をまとめます。
 
 数値はすべて設定で変更できます。次の資料を2026年11月17日に確認しました。
 
@@ -325,13 +414,46 @@ pnpm run check
 
 `check` は、Biomeによるチェック、型チェック、ビルド、テストを順に実行します。
 
+### はまりどころを足す
+
+実機で「ふつうのページでは動くのに、XRセッションに入ると動かない」不具合を直したら、同じ書き方を検査できるように足します。1件につき1ファイルです。
+
+1. `src/source/pitfalls/` に `<名前>.ts` を作り、`definePitfall()` で書きます。[image-decode-wait.ts](src/source/pitfalls/image-decode-wait.ts) が手本です。書くのは、次の内容です。
+   - `symptom`（ユーザーにどう見えるか）、`cause`（なぜ起きるか）、`fix`（直し方）
+   - `evidence`（どこまで確かめたか。起きた端末、確かめた日、ヘッドセットなしで再現する方法）と `references`（資料のURL）
+   - `examples`（指摘される書き方と、指摘されない書き方。先頭の1組が、説明の「直す前」「直した後」になります）
+   - 見つけ方。「何を使っているか」だけで決まるなら `uses`（グローバル関数の呼び出し、メソッドの呼び出し、モジュールの取り込み）に書きます。使い方まで見て判断するなら `find` を書きます
+2. [src/source/pitfalls/index.ts](src/source/pitfalls/index.ts) の一覧に並べます。
+3. `pnpm run check` を実行します。`examples` に書いたコードを実際に検査して、指摘される・されないを確かめるテストが、自動でかかります。
+4. `pnpm run docs` で、[はまりどころの一覧](skills/bangeo-webxr-audit/pitfalls.md) を作り直します。この README の「[はまりどころ](#はまりどころ)」の表にも1行足します。
+
+`uses` だけで書く、いちばん小さな定義は次の形です（`someGlobalFunction` は、形を示すための仮の名前です）。
+
+```ts
+export const someFunction = definePitfall({
+	name: "some-function",
+	severity: "warning",
+	title: l("…", "…"),
+	symptom: l("…", "…"),
+	cause: l("…", "…"),
+	message: l("…", "…"),
+	fix: l("…", "…"),
+	evidence: { level: "device", date: "YYYY-MM-DD", where: l("…", "…") },
+	examples: { bad: [{ label: l("…", "…"), code: "…" }], good: [{ label: l("…", "…"), code: "…" }] },
+	uses: { call: ["someGlobalFunction"] },
+});
+```
+
+`evidence.level` は、確かめたとおりに書きます。`device` は、実機で起き、直したあとに直ったことまで実機で確かめたものだけに使います。ソースコードや資料から分かったことは `source` か `docs` にします。
+
 ## English
 
 Bangeo WebXR Audit checks WebXR content built with Three.js, written either as plain Three.js or with React Three Fiber (`@react-three/fiber` and `@react-three/xr`).
 
-- `bangeo webxr audit [path]` runs 27 source checks across session handling, compatibility, input, comfort, visibility and performance (28 for React Three Fiber projects, which add a version-mismatch check). It is read-only.
+- `bangeo webxr audit [path]` runs two kinds of source checks. Pitfall checks (`pitfall/…`, 2 so far) find code that works on a normal page but stops or shows nothing inside an XR session; each one comes from a failure seen on a device or from documentation, and says which. Quality checks (27, or 28 for React Three Fiber projects, which add a version-mismatch check) cover session handling, compatibility, input, comfort, visibility and performance. The audit is read-only.
+- Pitfalls are checked even when the project has no code that starts an XR session, as in worlds for platforms that start the session themselves. `bangeo webxr pitfalls [name]` prints the symptom, cause, before/after code and evidence of each pitfall; the same guide ships with the agent skill as [pitfalls.md](skills/bangeo-webxr-audit/pitfalls.md) (in Japanese; `--lang en` prints English).
 - React Three Fiber projects are detected automatically. The same checks are read in R3F terms: for example, instead of `renderer.xr.enabled` (which R3F switches by itself) the audit looks for `<XR store={store}>` inside `<Canvas>`, and `useFrame` callbacks are treated as the render loop. Both `@react-three/xr` v5 and v6 are understood.
-- `--fix` applies the fixes that are mechanical and safe, for plain Three.js code: enabling `renderer.xr.enabled`, replacing a `requestAnimationFrame` render loop with `renderer.setAnimationLoop`, and adding `local-floor` or `hand-tracking` to `optionalFeatures`.
+- `--fix` applies the fixes that are mechanical and safe. For plain Three.js code: enabling `renderer.xr.enabled`, replacing a `requestAnimationFrame` render loop with `renderer.setAnimationLoop`, and adding `local-floor` or `hand-tracking` to `optionalFeatures`. For any code: capping a wait on an image's `decode()` with a 0.5 s timer.
 - `--report` writes a single self-contained HTML file. It explains each XR feature the project uses with an animated figure and shows whether the feature is actually requested when the session starts.
 - `auditScene()` from `@bangeo/webxr-audit/scene` inspects a live Three.js scene: draw calls, triangles, lights, textures, UI distance and the angular size of text.
 

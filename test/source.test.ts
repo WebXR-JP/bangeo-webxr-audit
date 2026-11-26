@@ -118,6 +118,38 @@ describe("問題を残したサンプル", () => {
 	});
 });
 
+describe("session/no-entry-point", () => {
+	it("別の描画先に描くあいだだけXRを切って戻す書き方は、XRを有効にする指定として数えない", () => {
+		const code = `
+import * as THREE from 'three';
+export function bakeShadow(gl, scene, camera, target) {
+	const xr = gl.xr.enabled;
+	gl.xr.enabled = false;
+	const previous = gl.getRenderTarget();
+	gl.setRenderTarget(target);
+	gl.render(scene, camera);
+	gl.setRenderTarget(previous);
+	gl.xr.enabled = xr;
+}
+`;
+		const result = audit(code);
+		expect(result.project.usesXr).toBe(false);
+		expect(result.check("session/no-entry-point").status).toBe("skipped");
+		expect(result.findings).toEqual([]);
+	});
+
+	it("値を決めて有効にしている場合は、入り口がなければ指摘する", () => {
+		const code = `
+import * as THREE from 'three';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+const supported = 'xr' in navigator;
+renderer.xr.enabled = supported;
+renderer.setAnimationLoop(() => renderer.render(scene, camera));
+`;
+		expect(audit(code).check("session/no-entry-point").status).toBe("warning");
+	});
+});
+
 describe("session/raf-render-loop", () => {
 	it("クラスのメソッドで回しているループも修正できる", () => {
 		const code = `${HEADER}

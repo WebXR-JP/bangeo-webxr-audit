@@ -1,12 +1,17 @@
 ---
 
 name: bangeo-webxr-audit
-description: Three.jsで作ったWebXRコンテンツを検査して直すときに使う。素のThree.jsと、React Three Fiber（@react-three/fiber、@react-three/xr）の両方が対象。「WebXRの問題を検査して」「VRで動かない」「VRで酔う」「ヘッドセットで重い」「ハンドトラッキングが出ない」「WebXRのレポートを出して」などで参照する。bangeo webxr audit を実行し、検査 → 原因の確認 → 修正 → 再検査を進める。Three.js以外（Babylon.js、A-Frame、PlayCanvas）は対象外。
+description: Three.jsで作ったWebXRコンテンツを検査して直すときに使う。素のThree.jsと、React Three Fiber（@react-three/fiber、@react-three/xr）の両方が対象。セッションの開始をプラットフォームが受け持つワールドも検査できる。「WebXRの問題を検査して」「VRで動かない」「VRに入ると画像が出ない」「VRの中だけ止まる」「Picoで表示されない」「VRで酔う」「ヘッドセットで重い」「ハンドトラッキングが出ない」「WebXRのレポートを出して」などで参照する。bangeo webxr audit を実行し、検査 → 原因の確認 → 修正 → 再検査を進める。ふつうのページでは動くのにXRセッションの中では止まる書き方（はまりどころ）の直し方は、同じフォルダーの pitfalls.md にある。Three.js以外（Babylon.js、A-Frame、PlayCanvas）は対象外。
 ---
 
 # Bangeo WebXR Audit
 
 Three.jsとWebXRの組み合わせ専用の検査ツール。ヘッドセットがなくても、ソースコードから問題を見つけて直せる。素のThree.jsのコードと、React Three Fiberのコードのどちらも検査できる。どちらの書き方かは自動で判断される。
+
+検査は2種類ある。
+
+- **はまりどころ**（`pitfall/…`）: ふつうのページでは動くのに、XRセッションに入ると止まる、表示されない書き方。実機で起きた不具合をもとにしている。XRセッションを開始するコードがプロジェクトの中になくても検査する（プラットフォームの上で動くワールドなど）。直し方は [pitfalls.md](pitfalls.md) にある。
+- **品質の検査**（`session/…` `comfort/…` など）: セッションの始め方、操作、快適さ、見やすさ、描画の重さ。
 
 ## 進め方
 
@@ -24,9 +29,11 @@ npx bangeo webxr audit --json --lang ja
 
 - `summary`: `errors` `warnings` `infos` `fixable`
 - `checks[].findings[]`: `file` `line` `message`（何が起きるか）`hint`（直し方）`fixable`
+- `checks[].pitfall`: はまりどころの検査にだけ付く。`symptom`（ユーザーにどう見えるか）`cause`（原因）`fix`（直し方）`recipe.before` と `recipe.after`（直す前と後のコード）`evidence`（どこまで確かめた話か。`level` が `device` なら実機で起きたこと）
 - `features[]`: プロジェクトが使うXR機能。`state` が `unrequested` なら、使っているのにセッション開始時に要求していないので動かない。`caution` はXRでは避けたい処理
-- `notes`: Three.jsやWebXRが見つからない、解析できないファイルがある、など
+- `notes`: Three.jsが見つからない、解析できないファイルがある、など
 - `three`: `reactThreeFiber` が true ならReact Three Fiberのプロジェクト。`fiberVersion` と `reactXrVersion` にバージョンが入る
+- `webxr.detected`: XRセッションを開始するコードがプロジェクトの中にあるか。false でも検査は有効。セッションの開始を外側が受け持つ構成（プラットフォームの上で動くワールドなど）では false になり、始め方に関する検査だけが `skipped` になる
 
 `three.detected` が false なら、このツールの対象ではない。その旨を伝えて終える。
 
@@ -44,7 +51,14 @@ npx bangeo webxr audit --fix --dry-run
 npx bangeo webxr audit --fix
 ```
 
-`--fix` が書き換えるのは、`renderer.xr.enabled = true` の追加、`requestAnimationFrame` のループから `renderer.setAnimationLoop` への置き換え、`optionalFeatures` への `local-floor` / `hand-tracking` の追加だけ。いずれも素のThree.jsのコードが対象で、React Three Fiberの指摘は自動修正されない。
+`--fix` が書き換えるのは、次の4種類だけ。
+
+- `renderer.xr.enabled = true` の追加
+- `requestAnimationFrame` の描画ループから `renderer.setAnimationLoop` への置き換え
+- `optionalFeatures` への `local-floor` / `hand-tracking` の追加
+- 画像の `decode()` の待ちに、0.5秒の上限を付ける（`pitfall/image-decode-wait`）
+
+はじめの3つは素のThree.jsのコードが対象で、React Three Fiberの指摘は自動修正されない。4つめは、どちらの書き方にも当たる。
 
 ### 3. 残りを直す
 
@@ -74,6 +88,28 @@ function Label() {
 }
 ```
 
+### はまりどころ（`pitfall/…`）を直すとき
+
+`pitfall/` で始まる指摘は、ふつうのページでは動くので、PCで開いて確かめても気づけない。指摘された場所を読み、次の順で直す。
+
+1. [pitfalls.md](pitfalls.md) の、同じ名前の節を読む。症状、原因、直す前と後のコードがある。1件だけ読むなら `npx bangeo webxr pitfalls image-decode-wait` のように名前を渡す。
+2. 「直した後」の書き方に合わせて書き直す。`--fix` が付ける上限は、止まらなくするための最小限の直し方。読み込み方から直せるなら、そちらを選ぶ。
+3. もう一度検査して、指摘が消えたことを確かめる。
+4. 「ヘッドセットなしで再現する」が書いてあれば、その方法で、直す前は止まり、直した後は動くことを確かめる。
+5. 実機で確かめていないことは、そのまま伝える。`evidence.level` が `device` 以外の項目は、資料やソースコードから分かったことで、その端末で起きると確かめたものではない。
+
+無効化のコメントで消すのは、XRセッションの中では呼ばれないと分かっている場所だけにする。理由をコメントに書く。
+
+```js
+// VRに入る前の読み込み画面でだけ呼ぶ
+// webxr-audit-disable-next-line pitfall/image-decode-wait
+await image.decode();
+```
+
+### 新しいはまりどころを見つけたとき
+
+実機で「ふつうのページでは動くのに、XRセッションに入ると動かない」不具合を直したら、同じ書き方を検査できるように足しておく。足す場所は、このツールのリポジトリの `src/source/pitfalls/`。1件につき1ファイルで、症状、原因、直し方、確かめた端末と日付、指摘される書き方と指摘されない書き方の例を書く。手順はリポジトリのREADMEの「はまりどころを足す」にある。ユーザーに、足すかどうかを確認してから進める。
+
 ### React Three Fiberのプロジェクトを直すとき
 
 `three.reactThreeFiber` が true のときは、同じルールがR3Fの書き方に読み替えて検査されている。素のThree.jsの直し方（`renderer.xr.enabled = true` を足す、など）を当てはめない。
@@ -96,6 +132,7 @@ npx bangeo webxr audit
 ### 5. 報告する
 
 - 直した項目と、残した項目（残した理由）
+- はまりどころを直した場合は、ユーザーにどう見えていた不具合か（`symptom`）と、どう直したか
 - 実機での確認が必要な点。この検査は、見やすさ、快適さ、フレームレートの実機確認を置き換えない
 
 ## 図解つきレポート
@@ -124,5 +161,6 @@ React Three Fiberでは、`<Canvas>` の中のコンポーネントで `const { 
 ## やらないこと
 
 - 検査結果だけを根拠に「実機で問題ない」と言わない。
+- はまりどころの指摘を、原因を直さずに無効化のコメントで消さない。PCでは動くので、消すと実機でしか分からなくなる。
 - `--fix` を、ユーザーがコードの変更を頼んでいないときに実行しない。検査だけの依頼なら `audit` までで止める。
 - しきい値を、指摘を消す目的で緩めない。変える場合は、対象の端末と理由をユーザーに確認する。

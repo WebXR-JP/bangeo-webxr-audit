@@ -48,6 +48,10 @@ export interface AuditReport {
 		/** @react-three/xr のバージョン */
 		reactXrVersion: string | null;
 	};
+	/**
+	 * detected は、XRセッションを開始するコードがこの中にあるか。
+	 * false でも検査は行う（セッションの開始を、外側のプラットフォームが受け持つ構成）。
+	 */
 	webxr: { detected: boolean; modes: string[] };
 	files: { sources: number; assets: number; skipped: string[] };
 	budgets: Budgets;
@@ -91,14 +95,10 @@ export async function auditProject(options: AuditOptions = {}): Promise<AuditRep
 				"No Three.js code was found. This tool only audits WebXR content built with Three.js.",
 			),
 		);
-	} else if (!project.usesXr) {
-		notes.push(
-			l(
-				"WebXRを使うコード（renderer.xr.enabled、VRButton、requestSession、@react-three/xr の <XR> など）が見つかりませんでした。WebXRに関する検査の多くは対象外になります。",
-				"No WebXR usage was found (renderer.xr.enabled, VRButton, requestSession, <XR> from @react-three/xr and so on). Most WebXR checks do not apply.",
-			),
-		);
 	}
+	// セッションを開始するコードがなくても、何も言わない。開始をプラットフォームが受け持つ
+	// ワールドでは普通の構成で、XRセッション中のはまりどころ（pitfall/）はその場合も検査している。
+	// 見つかったかどうかは webxr.detected に、対象外になった検査とその理由は各チェックの skipReason に入る。
 	if (source.parseProblems.length > 0) {
 		const files = [...new Set(source.parseProblems.map((problem) => problem.file))];
 		notes.push(

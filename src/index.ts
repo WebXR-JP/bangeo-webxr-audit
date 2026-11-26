@@ -53,6 +53,17 @@ export {
 export { formatHtml } from "./reporters/html.js";
 export { formatJson, toJson } from "./reporters/json.js";
 export { formatMarkdown } from "./reporters/markdown.js";
+export { findPitfall, formatPitfall, formatPitfallGuide } from "./reporters/pitfalls.js";
 export { formatText } from "./reporters/text.js";
 export { auditSources } from "./source/audit.js";
+export { pitfalls } from "./source/pitfalls/index.js";
+export {
+	definePitfall,
+	type Pitfall,
+	type PitfallContext,
+	type PitfallDefinition,
+	type PitfallExample,
+	type PitfallReport,
+	type PitfallUse,
+} from "./source/pitfalls/pitfall.js";
 export { sourceRules } from "./source/rules/index.js";

@@ -1,7 +1,25 @@
 import type { AuditReport } from "../audit.js";
 import { pick } from "../core/i18n.js";
-import type { Lang } from "../core/types.js";
+import { EVIDENCE_LABELS, type Lang, type PitfallInfo } from "../core/types.js";
 import { FEATURE_BY_ID } from "../features/catalog.js";
+
+/** はまりどころの説明。エージェントが、原因を確かめて直すために読む。 */
+export function pitfallJson(info: PitfallInfo, lang: Lang): unknown {
+	return {
+		symptom: pick(info.symptom, lang),
+		cause: pick(info.cause, lang),
+		fix: pick(info.fix, lang),
+		...(info.autofix ? { autofix: pick(info.autofix, lang) } : {}),
+		...(info.recipe ? { recipe: info.recipe } : {}),
+		evidence: {
+			level: info.evidence.level,
+			label: pick(EVIDENCE_LABELS[info.evidence.level], lang),
+			date: info.evidence.date,
+			where: pick(info.evidence.where, lang),
+			...(info.evidence.reproduce ? { reproduce: pick(info.evidence.reproduce, lang) } : {}),
+		},
+	};
+}
 
 /**
  * エージェントやCIが読むためのJSON。文言は指定した言語の文字列にして返す。
@@ -26,6 +44,7 @@ export function toJson(report: AuditReport, lang: Lang): unknown {
 			status: check.status,
 			...(check.skipReason ? { skipReason: pick(check.skipReason, lang) } : {}),
 			...(check.rule.references ? { references: check.rule.references } : {}),
+			...(check.rule.pitfall ? { pitfall: pitfallJson(check.rule.pitfall, lang) } : {}),
 			findings: check.findings.map((finding) => ({
 				severity: finding.severity,
 				message: pick(finding.message, lang),

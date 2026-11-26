@@ -1,3 +1,4 @@
+import { pitfallRules } from "../pitfalls/index.js";
 import type { SourceRule } from "../rule.js";
 import { comfortRules } from "./comfort.js";
 import { compatibilityRules } from "./compatibility.js";
@@ -8,6 +9,7 @@ import { visibilityRules } from "./visibility.js";
 
 export const sourceRules: SourceRule[] = [
 	...sessionRules,
+	...pitfallRules,
 	...compatibilityRules,
 	...inputRules,
 	...comfortRules,

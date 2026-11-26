@@ -62,8 +62,10 @@
 		"format": "biome check --write .",
 		"check": "pnpm run lint && pnpm run typecheck && pnpm run build && pnpm run test",
 		"prepublishOnly": "pnpm run check",
+		"docs": "node dist/cli.js webxr pitfalls skills/bangeo-webxr-audit/pitfalls.md --lang ja",
 		"example": "node dist/cli.js webxr audit examples/broken-vr",
-		"example:r3f": "node dist/cli.js webxr audit examples/broken-r3f"
+		"example:r3f": "node dist/cli.js webxr audit examples/broken-r3f",
+		"example:world": "node dist/cli.js webxr audit examples/broken-world"
 	},
 	"publishConfig": {
 		"access": "public"

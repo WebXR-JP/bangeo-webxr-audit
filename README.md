@@ -22,43 +22,43 @@ Bangeo WebXR Auditは、Three.jsで作成したWebXRコンテンツのソース�
 
 実機で発生した不具合を基に、1件ずつ検査項目として追加しています。CLIの出力では「はまりどころ」と表示します。
 
-| 検査項目                                  | 重大度 | 症状                                                                     | 検証の程度                     | ID                             |
-| ----------------------------------------- | ------ | ------------------------------------------------------------------------ | ------------------------------ | ------------------------------ |
-| 画像の `decode()` の待機 *                | エラー | XRセッション開始後に読み込んだ画像が表示されない                         | 実機で確認（Pico、2026-11-25） | `pitfall/image-decode-wait`    |
-| ページの `requestAnimationFrame` への依存 | 警告   | XRセッション開始後、アニメーションおよびフレームを待機する処理が停止する | 文献で確認（MDN、2026-11-26）  | `pitfall/page-animation-frame` |
+| 検査項目                                  | 症状                                                                     | 検証の程度                     | ID                             |
+| ----------------------------------------- | ------------------------------------------------------------------------ | ------------------------------ | ------------------------------ |
+| 画像の `decode()` の待機 *                | XRセッション開始後に読み込んだ画像が表示されない                         | 実機で確認（Pico、2026-11-25） | `pitfall/image-decode-wait`    |
+| ページの `requestAnimationFrame` への依存 | XRセッション開始後、アニメーションおよびフレームを待機する処理が停止する | 文献で確認（MDN、2026-11-26）  | `pitfall/page-animation-frame` |
 
 ### 品質検査（28項目）
 
-| 分類           | 検査項目                           | 重大度      | 内容                                                                                                                                  | ID                                        |
-| -------------- | ---------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| セッション処理 | XR描画の有効化 *                   | エラー      | XRの開始手段があるが、`renderer.xr.enabled = true` の記述がない                                                                       | `session/xr-not-enabled`                  |
-|                | 描画ループの方式 *                 | エラー      | 描画ループを `requestAnimationFrame` で実行している                                                                                   | `session/raf-render-loop`                 |
-|                | 参照空間の要求 *                   | エラー      | `requestSession` を直接呼び出す際に、参照空間に必要な機能を要求していない                                                             | `session/reference-space-feature`         |
-|                | ユーザ操作による開始               | エラー      | ユーザ操作を起点とせずに `requestSession` を呼び出している                                                                            | `session/request-without-user-activation` |
-|                | XRの開始手段                       | 警告        | XRを有効にしているが、セッションを開始する手段がない                                                                                  | `session/no-entry-point`                  |
-| 互換性         | WebXR対応の確認                    | 警告        | `navigator.xr` の存在を確認せずに使用している                                                                                         | `compatibility/navigator-xr-unguarded`    |
-|                | 廃止されたWebVR APIの使用          | エラー      | 廃止されたWebVRのAPIを使用している                                                                                                    | `compatibility/webvr-legacy`              |
-|                | `@react-three/xr` のバージョン整合 | エラー      | `@react-three/xr` のバージョンと、コードの記述方法（v5またはv6）が一致していない（React Three Fiberを使用するプロジェクトだけが対象） | `compatibility/react-xr-version`          |
-| 操作性         | VR中の入力手段                     | 警告        | マウスおよびキーボードによる入力しかなく、VR中に操作できない                                                                          | `input/desktop-only-input`                |
-|                | コントローラの表示                 | 警告        | コントローラに表示用のモデルを設定していない                                                                                          | `input/controller-not-visible`            |
-|                | ハンドトラッキングの要求 *         | 警告        | `getHand()` を使用しているが、`hand-tracking` を要求していない                                                                        | `input/hand-tracking-feature`             |
-|                | コントローラ入力の取得方法         | 警告        | XRコントローラの入力を `navigator.getGamepads()` で取得しようとしている                                                               | `input/navigator-gamepads`                |
-| 快適性         | 視点の強制的な回転                 | エラー/警告 | カメラリグを傾けている、または継続的に回転させている                                                                                  | `comfort/forced-camera-rotation`          |
-|                | XR中のカメラ操作                   | 警告        | 描画ループ内でカメラを移動している（XR中は反映されない）                                                                              | `comfort/camera-transform-in-xr`          |
-|                | 視界全体を加工する効果             | 警告        | ぼかし、残像、グリッチなど、視界全体を加工する効果を使用している                                                                      | `comfort/disorienting-post-effects`       |
-|                | ニアクリップ面の距離               | 警告        | `near` の値が大きく、手元の物体が欠けて表示される                                                                                     | `comfort/near-plane`                      |
-|                | 連続的な移動                       | 補足        | カメラリグを毎フレーム移動させている                                                                                                  | `comfort/smooth-locomotion`               |
-|                | 開始位置の指定                     | 補足        | `camera.position` で指定した位置が、XR中は使用されない                                                                                | `comfort/camera-start-pose`               |
-| 視認性         | アンチエイリアス                   | 警告        | アンチエイリアスが無効になっている                                                                                                    | `visibility/antialias`                    |
-|                | VR中のDOMラベル                    | 警告        | VR中に表示されない `CSS2DRenderer` などに依存している                                                                                 | `visibility/dom-labels-in-vr`             |
-|                | 描画解像度（下げすぎ）             | 警告        | 描画解像度を過度に下げている                                                                                                          | `visibility/framebuffer-scale`            |
-| 描画性能       | ポストエフェクト                   | 警告        | `EffectComposer` によるポストエフェクトを使用している                                                                                 | `performance/postprocessing-in-xr`        |
-|                | 描画ループ内でのオブジェクト生成   | 警告/補足   | 描画ループ内でジオメトリなどを毎フレーム生成している                                                                                  | `performance/allocation-in-loop`          |
-|                | シーン全体へのレイキャスト         | 警告        | 毎フレーム、シーン全体を対象にレイキャストを行っている                                                                                | `performance/raycast-entire-scene`        |
-|                | シャドウマップの大きさ             | 警告        | シャドウマップの大きさが4096 px以上である                                                                                             | `performance/shadow-map-size`             |
-|                | 透過マテリアル                     | 警告        | `transmission` を使用するマテリアルがある                                                                                             | `performance/transmission-material`       |
-|                | 描画解像度（上げすぎ）             | 警告        | 描画解像度を過度に上げている                                                                                                          | `performance/framebuffer-scale`           |
-|                | 固定中心窩レンダリング             | 補足        | 固定中心窩レンダリングを無効にしている                                                                                                | `performance/foveation-disabled`          |
+| 分類           | 検査項目                           | 内容                                                                                                                                  | ID                                        |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| セッション処理 | XR描画の有効化 *                   | XRの開始手段があるが、`renderer.xr.enabled = true` の記述がない                                                                       | `session/xr-not-enabled`                  |
+|                | 描画ループの方式 *                 | 描画ループを `requestAnimationFrame` で実行している                                                                                   | `session/raf-render-loop`                 |
+|                | 参照空間の要求 *                   | `requestSession` を直接呼び出す際に、参照空間に必要な機能を要求していない                                                             | `session/reference-space-feature`         |
+|                | ユーザ操作による開始               | ユーザ操作を起点とせずに `requestSession` を呼び出している                                                                            | `session/request-without-user-activation` |
+|                | XRの開始手段                       | XRを有効にしているが、セッションを開始する手段がない                                                                                  | `session/no-entry-point`                  |
+| 互換性         | WebXR対応の確認                    | `navigator.xr` の存在を確認せずに使用している                                                                                         | `compatibility/navigator-xr-unguarded`    |
+|                | 廃止されたWebVR APIの使用          | 廃止されたWebVRのAPIを使用している                                                                                                    | `compatibility/webvr-legacy`              |
+|                | `@react-three/xr` のバージョン整合 | `@react-three/xr` のバージョンと、コードの記述方法（v5またはv6）が一致していない（React Three Fiberを使用するプロジェクトだけが対象） | `compatibility/react-xr-version`          |
+| 操作性         | VR中の入力手段                     | マウスおよびキーボードによる入力しかなく、VR中に操作できない                                                                          | `input/desktop-only-input`                |
+|                | コントローラの表示                 | コントローラに表示用のモデルを設定していない                                                                                          | `input/controller-not-visible`            |
+|                | ハンドトラッキングの要求 *         | `getHand()` を使用しているが、`hand-tracking` を要求していない                                                                        | `input/hand-tracking-feature`             |
+|                | コントローラ入力の取得方法         | XRコントローラの入力を `navigator.getGamepads()` で取得しようとしている                                                               | `input/navigator-gamepads`                |
+| 快適性         | 視点の強制的な回転                 | カメラリグを傾けている、または継続的に回転させている                                                                                  | `comfort/forced-camera-rotation`          |
+|                | XR中のカメラ操作                   | 描画ループ内でカメラを移動している（XR中は反映されない）                                                                              | `comfort/camera-transform-in-xr`          |
+|                | 視界全体を加工する効果             | ぼかし、残像、グリッチなど、視界全体を加工する効果を使用している                                                                      | `comfort/disorienting-post-effects`       |
+|                | ニアクリップ面の距離               | `near` の値が大きく、手元の物体が欠けて表示される                                                                                     | `comfort/near-plane`                      |
+|                | 連続的な移動                       | カメラリグを毎フレーム移動させている                                                                                                  | `comfort/smooth-locomotion`               |
+|                | 開始位置の指定                     | `camera.position` で指定した位置が、XR中は使用されない                                                                                | `comfort/camera-start-pose`               |
+| 視認性         | アンチエイリアス                   | アンチエイリアスが無効になっている                                                                                                    | `visibility/antialias`                    |
+|                | VR中のDOMラベル                    | VR中に表示されない `CSS2DRenderer` などに依存している                                                                                 | `visibility/dom-labels-in-vr`             |
+|                | 描画解像度（下げすぎ）             | 描画解像度を過度に下げている                                                                                                          | `visibility/framebuffer-scale`            |
+| 描画性能       | ポストエフェクト                   | `EffectComposer` によるポストエフェクトを使用している                                                                                 | `performance/postprocessing-in-xr`        |
+|                | 描画ループ内でのオブジェクト生成   | 描画ループ内でジオメトリなどを毎フレーム生成している                                                                                  | `performance/allocation-in-loop`          |
+|                | シーン全体へのレイキャスト         | 毎フレーム、シーン全体を対象にレイキャストを行っている                                                                                | `performance/raycast-entire-scene`        |
+|                | シャドウマップの大きさ             | シャドウマップの大きさが4096 px以上である                                                                                             | `performance/shadow-map-size`             |
+|                | 透過マテリアル                     | `transmission` を使用するマテリアルがある                                                                                             | `performance/transmission-material`       |
+|                | 描画解像度（上げすぎ）             | 描画解像度を過度に上げている                                                                                                          | `performance/framebuffer-scale`           |
+|                | 固定中心窩レンダリング             | 固定中心窩レンダリングを無効にしている                                                                                                | `performance/foveation-disabled`          |
 
 注記1 `*` は、`--fix` で自動修正できる場合がある項目を示します。
 

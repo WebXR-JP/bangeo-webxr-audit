@@ -70,6 +70,12 @@ node dist/cli.js webxr audit path/to/your-project
 
 詳細は [使用方法](docs/usage.md) を参照してください。
 
+## コントリビュート
+
+自由にコントリビュートしてください。Issueもプルリクエストも歓迎します。
+
+VR中だけ起きる不具合を実機で見つけたら、ぜひ教えてください。検査として追加すれば、ほかの人も同じ不具合を避けられます。追加の手順は [開発](docs/development.md) にあります。
+
 ## ライセンス
 
 MIT

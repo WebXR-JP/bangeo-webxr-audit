@@ -51,6 +51,7 @@
 		"dist",
 		"skills",
 		"README.md",
+		"docs/*.md",
 		"LICENSE"
 	],
 	"scripts": {

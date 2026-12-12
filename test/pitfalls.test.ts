@@ -366,10 +366,10 @@ describe("説明書き", () => {
 		expect(unix(read("../skills/bangeo-webxr-audit/pitfalls.md"))).toBe(formatPitfallGuide("ja"));
 	});
 
-	it("READMEとスキルが、すべてのはまりどころに触れている", () => {
-		const readme = read("../README.md");
+	it("検査項目の文書とスキルが、すべてのはまりどころに触れている", () => {
+		const checks = read("../docs/checks.md");
 		const skill = read("../skills/bangeo-webxr-audit/SKILL.md");
-		for (const pitfall of pitfalls) expect(readme).toContain(pitfall.id);
+		for (const pitfall of pitfalls) expect(checks).toContain(pitfall.id);
 		expect(skill).toContain("pitfalls.md");
 		expect(skill).toContain("pitfall/");
 	});

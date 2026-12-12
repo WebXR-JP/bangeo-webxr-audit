@@ -6,29 +6,29 @@
 
 React Three Fiberでは、セッションの開始および終了に合わせて `renderer.xr.enabled` と描画ループが自動的に切り替わります。そのため、Three.js単体で発生する「XRセッションを開始できない」問題の一部は発生しません。一方で、React Three Fiber固有の原因があるため、同じ検査項目をReact Three Fiberの記述に対応させて検査します。レポートに出力する項目名および説明も、React Three Fiber向けの表現になります。
 
-| 検査項目                                                                 | Three.js単体での検査内容                  | React Three Fiberでの検査内容                                                                              |
-| ------------------------------------------------------------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `session/xr-not-enabled`                                                 | `renderer.xr.enabled = true` の有無       | `<Canvas>` 内の `<XR store={store}>` の有無。これがないと `store.enterVR()` が失敗する                     |
-| `session/raf-render-loop`                                                | 描画ループが `setAnimationLoop` であるか  | `<Canvas frameloop="never">` を指定していないか                                                            |
-| `session/request-without-user-activation`                                | `requestSession` の呼出し位置             | `store.enterVR()` を `useEffect` 内などで呼び出していないか                                                |
-| `session/no-entry-point`                                                 | VRButtonなどの開始手段                    | `store.enterVR()` または `store.enterAR()` を呼び出すボタン                                                |
-| `session/reference-space-feature`                                        | `requestSession` での機能の指定           | `customSessionInit` に `local-floor` が含まれているか                                                      |
-| `compatibility/react-xr-version`                                         | —                                         | インストールされている `@react-three/xr` と、コードの記述方法（v5またはv6）が一致しているか                |
-| `input/desktop-only-input`                                               | `getController()` などの有無              | メッシュの `onClick` などのポインタイベント（v6では、コントローラおよび手からもイベントが発生する）        |
-| `input/controller-not-visible`                                           | コントローラのモデルおよびレイ            | `createXRStore({ controller: false })`、v5での `<Controllers />` の記述漏れ                                |
-| `input/hand-tracking-feature`                                            | `optionalFeatures` の `hand-tracking`     | `handTracking: false`、v5のボタンに渡した `sessionInit`                                                    |
-| `comfort/camera-transform-in-xr`                                         | 描画ループ内でのカメラの操作              | `useFrame` 内でのカメラの操作                                                                              |
-| `comfort/forced-camera-rotation`、`comfort/smooth-locomotion`            | カメラリグの回転および移動                | `<XROrigin>` の回転および移動、`useXRControllerLocomotion` の設定                                          |
-| `comfort/camera-start-pose`                                              | `camera.position`                         | `<Canvas camera={{ position }}>`。XRでの開始位置は `<XROrigin>` で指定する                                 |
-| `comfort/near-plane`                                                     | カメラの `near`                           | `<Canvas camera={{ near }}>`。v6はXR用のカメラに置き換えて `near` を使用しないため、検査の対象外とする     |
-| `comfort/disorienting-post-effects`、`performance/postprocessing-in-xr`  | `EffectComposer` およびパス               | `@react-three/postprocessing` の `<EffectComposer>` および効果                                             |
-| `visibility/antialias`                                                   | `new WebGLRenderer({ antialias })`        | `<Canvas gl={{ antialias: false }}>`。React Three Fiberの既定値は有効                                      |
-| `visibility/dom-labels-in-vr`                                            | `CSS2DRenderer` など                      | `@react-three/drei` の `<Html>`                                                                            |
-| `visibility/framebuffer-scale`、`performance/framebuffer-scale`          | `setFramebufferScaleFactor()`             | `createXRStore({ frameBufferScaling })`                                                                    |
-| `performance/allocation-in-loop`、`performance/raycast-entire-scene`     | 描画ループ内の処理                        | `useFrame` 内の処理                                                                                        |
-| `performance/shadow-map-size`                                            | `shadow.mapSize`                          | `<directionalLight shadow-mapSize={[4096, 4096]}>` などの属性                                              |
-| `performance/foveation-disabled`                                         | `setFoveation(0)`                         | `createXRStore({ foveation: 0 })`、v5の `<XR>`（指定しない場合は無効になる）                               |
-| `performance/transmission-material`                                      | `transmission`                            | `<meshPhysicalMaterial transmission>`、`@react-three/drei` の `<MeshTransmissionMaterial>`                 |
+| 検査項目 | Three.js単体での検査内容 | React Three Fiberでの検査内容 | ID |
+| --- | --- | --- | --- |
+| XR描画の有効化 | `renderer.xr.enabled = true` の有無 | `<Canvas>` 内の `<XR store={store}>` の有無。これがないと `store.enterVR()` が失敗する | `session/xr-not-enabled` |
+| 描画ループの方式 | 描画ループが `setAnimationLoop` であるか | `<Canvas frameloop="never">` を指定していないか | `session/raf-render-loop` |
+| ユーザ操作による開始 | `requestSession` の呼出し位置 | `store.enterVR()` を `useEffect` 内などで呼び出していないか | `session/request-without-user-activation` |
+| XRの開始手段 | VRButtonなどの開始手段 | `store.enterVR()` または `store.enterAR()` を呼び出すボタン | `session/no-entry-point` |
+| 参照空間の要求 | `requestSession` での機能の指定 | `customSessionInit` に `local-floor` が含まれているか | `session/reference-space-feature` |
+| `@react-three/xr` のバージョン整合 | — | インストールされている `@react-three/xr` と、コードの記述方法（v5またはv6）が一致しているか | `compatibility/react-xr-version` |
+| VR中の入力手段 | `getController()` などの有無 | メッシュの `onClick` などのポインタイベント（v6では、コントローラおよび手からもイベントが発生する） | `input/desktop-only-input` |
+| コントローラの表示 | コントローラのモデルおよびレイ | `createXRStore({ controller: false })`、v5での `<Controllers />` の記述漏れ | `input/controller-not-visible` |
+| ハンドトラッキングの要求 | `optionalFeatures` の `hand-tracking` | `handTracking: false`、v5のボタンに渡した `sessionInit` | `input/hand-tracking-feature` |
+| XR中のカメラ操作 | 描画ループ内でのカメラの操作 | `useFrame` 内でのカメラの操作 | `comfort/camera-transform-in-xr` |
+| 視点の強制的な回転、連続的な移動 | カメラリグの回転および移動 | `<XROrigin>` の回転および移動、`useXRControllerLocomotion` の設定 | `comfort/forced-camera-rotation`<br>`comfort/smooth-locomotion` |
+| 開始位置の指定 | `camera.position` | `<Canvas camera={{ position }}>`。XRでの開始位置は `<XROrigin>` で指定する | `comfort/camera-start-pose` |
+| ニアクリップ面の距離 | カメラの `near` | `<Canvas camera={{ near }}>`。v6はXR用のカメラに置き換えて `near` を使用しないため、検査の対象外とする | `comfort/near-plane` |
+| 視界全体を加工する効果、ポストエフェクト | `EffectComposer` およびパス | `@react-three/postprocessing` の `<EffectComposer>` および効果 | `comfort/disorienting-post-effects`<br>`performance/postprocessing-in-xr` |
+| アンチエイリアス | `new WebGLRenderer({ antialias })` | `<Canvas gl={{ antialias: false }}>`。React Three Fiberの既定値は有効 | `visibility/antialias` |
+| VR中のDOMラベル | `CSS2DRenderer` など | `@react-three/drei` の `<Html>` | `visibility/dom-labels-in-vr` |
+| 描画解像度（下げすぎ）、描画解像度（上げすぎ） | `setFramebufferScaleFactor()` | `createXRStore({ frameBufferScaling })` | `visibility/framebuffer-scale`<br>`performance/framebuffer-scale` |
+| 描画ループ内でのオブジェクト生成、シーン全体へのレイキャスト | 描画ループ内の処理 | `useFrame` 内の処理 | `performance/allocation-in-loop`<br>`performance/raycast-entire-scene` |
+| シャドウマップの大きさ | `shadow.mapSize` | `<directionalLight shadow-mapSize={[4096, 4096]}>` などの属性 | `performance/shadow-map-size` |
+| 固定中心窩レンダリング | `setFoveation(0)` | `createXRStore({ foveation: 0 })`、v5の `<XR>`（指定しない場合は無効になる） | `performance/foveation-disabled` |
+| 透過マテリアル | `transmission` | `<meshPhysicalMaterial transmission>`、`@react-three/drei` の `<MeshTransmissionMaterial>` | `performance/transmission-material` |
 
 誤検出を防ぐため、次の記述は解析したうえで検査の対象外とします。
 

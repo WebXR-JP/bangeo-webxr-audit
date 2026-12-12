@@ -4,15 +4,15 @@ Three.jsで作成したWebXRコンテンツのソースコードを解析し、�
 
 ## 機能
 
-| 機能                                                   | 効果                                              |
-| ------------------------------------------------------ | ------------------------------------------------- |
-| [品質検査](docs/checks.md)                             | 操作性、快適性、描画性能などの問題を検出する      |
-| [自動修正](docs/checks.md#自動修正の範囲)              | 安全に直せる問題はソースコードを修正する          |
-| [React Three Fiberへの対応](docs/react-three-fiber.md) | 設定なしで自動判別して検査する                    |
-| [図解付きレポート](docs/report.md)                     | 使用しているXR機能と検査結果をHTMLで出力する      |
-| [テクスチャの圧縮](docs/textures.md)                   | KTX2で圧縮して、GPUメモリを約1/4〜1/8に減らす方法 |
-| [実行中のシーンの検査](docs/scene-audit.md)            | ドローコール数、UIまでの距離などを計測する        |
-| [AIエージェントからの利用](docs/agents.md)             | 検査から修正までをAIエージェントに任せられる      |
+| 機能                                                   | 効果                                                |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| [品質検査](docs/checks.md)                             | 操作性、快適性、描画性能などの問題を検出する        |
+| [自動修正](docs/checks.md#自動修正の範囲)              | 安全に直せる問題はソースコードを修正する            |
+| [React Three Fiberへの対応](docs/react-three-fiber.md) | 設定なしで自動判別して検査する                      |
+| [図解付きレポート](docs/report.md)                     | 使用しているXR機能と検査結果をHTMLで出力する        |
+| [モデルとテクスチャの軽量化](docs/assets.md)           | ファイル容量はWebPやAVIFで、GPUメモリはKTX2で減らす |
+| [実行中のシーンの検査](docs/scene-audit.md)            | ドローコール数、UIまでの距離などを計測する          |
+| [AIエージェントからの利用](docs/agents.md)             | 検査から修正までをAIエージェントに任せられる        |
 
 ## 検出する問題
 
@@ -39,8 +39,8 @@ Three.jsで作成したWebXRコンテンツのソースコードを解析し、�
 | 描画性能 | ポリゴン数 †                   | 1フレーム両眼で75万まで（Quest 3は130万）                    | 多すぎると描画が重い                                                    | モデルのポリゴン数を減らす。遠くの物はLOD（簡略化したモデル）にする                                                                        | Meta「[テストとパフォーマンス分析](https://developers.meta.com/horizon/documentation/unity/unity-perf/)」                      |
 |          | ドローコール数 †               | 1フレーム両眼で200まで（Quest 3は300）                       | 多すぎると描画が重い                                                    | 同じ物は `InstancedMesh` にまとめる。動かない物は、テクスチャをアトラス（1枚にまとめた画像）にしてマテリアルを共通にし、メッシュを結合する | Meta「[テストとパフォーマンス分析](https://developers.meta.com/horizon/documentation/unity/unity-perf/)」                      |
 |          | ライトの数 †                   | 環境光以外2個、影を落とすもの1個まで                         | 多すぎると描画が重い                                                    | 動かないライトはライトマップやライトプローブに焼き込む                                                                                     | Meta「[WebXRパフォーマンスのベストプラクティス](https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/)」        |
-|          | テクスチャの大きさ †           | 2048 pxまで                                                  | 大きすぎるとメモリを多く使う                                            | 2048 px以下に縮小するか、[KTX2で圧縮する](docs/textures.md)                                                                                |                                                                                                                                |
-|          | テクスチャの合計 †             | 非圧縮で合計256 MBまで。2048 pxなら約11枚、1024 pxなら約45枚 | 多すぎるとメモリを多く使う                                              | 大きい物から順に、縮小するか [KTX2で圧縮する](docs/textures.md)。GPUメモリは約1/4〜1/8になる。圧縮したテクスチャは枚数に数えない           | 圧縮は Meta「[WebXRパフォーマンスのベストプラクティス](https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/)」 |
+|          | テクスチャの大きさ †           | 2048 pxまで                                                  | 大きすぎるとメモリを多く使う                                            | 2048 px以下に縮小するか、[KTX2で圧縮する](docs/assets.md)                                                                                  |                                                                                                                                |
+|          | テクスチャの合計 †             | 非圧縮で合計256 MBまで。2048 pxなら約11枚、1024 pxなら約45枚 | 多すぎるとメモリを多く使う                                              | 大きい物から順に、縮小するか [KTX2で圧縮する](docs/assets.md)。GPUメモリは約1/4〜1/8になる。圧縮したテクスチャは枚数に数えない             | 圧縮は Meta「[WebXRパフォーマンスのベストプラクティス](https://developers.meta.com/horizon/documentation/web/webxr-perf-bp/)」 |
 |          | シャドウマップの大きさ         | 4096 px未満                                                  | 大きすぎるとメモリを多く使う                                            | 1024〜2048 pxに下げ、影を落とす範囲を絞る                                                                                                  |                                                                                                                                |
 |          | ポストエフェクト               |                                                              | `EffectComposer` を使っており、描画が重い                               |                                                                                                                                            |                                                                                                                                |
 |          | 毎フレームの生成               |                                                              | 描画ループの中で、ジオメトリなどを毎回作っている                        |                                                                                                                                            | Meta「[テストとパフォーマンス分析](https://developers.meta.com/horizon/documentation/unity/unity-perf/)」                      |

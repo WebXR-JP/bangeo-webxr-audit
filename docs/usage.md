@@ -1,10 +1,10 @@
-# 使い方
+# 使用方法
 
 [← READMEに戻る](../README.md)
 
 ## インストール
 
-npmへの公開前です。現在はリポジトリを取得して使います。
+現在、npmには公開していません。リポジトリを取得し、次のコマンドを順に実行してください。
 
 ```bash
 pnpm install
@@ -18,7 +18,7 @@ pnpm build
 node dist/cli.js webxr audit path/to/your-project
 ```
 
-公開後は、プロジェクトに追加して次のように実行する想定です。
+npmへの公開後は、プロジェクトの開発依存パッケージとして追加し、次のように実行する予定です。
 
 ```bash
 pnpm add -D @bangeo/webxr-audit
@@ -30,24 +30,24 @@ npx bangeo webxr audit
 
 ## コマンド
 
-| コマンド                                 | 内容                                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `bangeo webxr audit [パス]`              | プロジェクトを検査します（読み取り専用）                                                                |
-| `bangeo webxr audit --fix`               | 安全に自動修正できる問題を修正し、再検査します                                                          |
-| `bangeo webxr audit --fix --dry-run`     | 書き込まずに、修正する内容だけを表示します                                                              |
-| `bangeo webxr audit --report [ファイル]` | 図解つきレポートを書き出します（`.html` / `.md` / `.json`）                                             |
-| `bangeo webxr audit --json`              | 結果をJSONで標準出力に書きます（エージェントやCI向け）                                                  |
-| `bangeo webxr audit --pitfall`           | はまりどころだけを検査します                                                                            |
-| `bangeo webxr audit --comfort`           | 快適性だけを検査します（`--performance` `--session` `--input` `--visibility` `--compatibility` も同様） |
-| `bangeo webxr audit --device quest3`     | 描画予算の基準にする端末を変えます（既定は `quest2`）                                                   |
-| `bangeo webxr pitfalls [名前]`           | 監査をせず、はまりどころの説明を表示します。名前を渡すと、その1件だけを表示します                       |
-| `bangeo webxr features [ファイル]`       | 監査をせず、WebXR機能の図解だけを書き出します                                                           |
+| コマンド                                 | 説明                                                                                                                  |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `bangeo webxr audit [パス]`              | プロジェクトを検査する（ファイルは変更しない）                                                                        |
+| `bangeo webxr audit --fix`               | 自動修正できる問題を修正し、再検査する                                                                                |
+| `bangeo webxr audit --fix --dry-run`     | ファイルを変更せず、修正内容だけを表示する                                                                            |
+| `bangeo webxr audit --report [ファイル]` | 図解付きレポートを出力する（`.html`、`.md` または `.json`）                                                            |
+| `bangeo webxr audit --json`              | 検査結果をJSON形式で標準出力に出力する（AIエージェントおよびCI向け）                                                  |
+| `bangeo webxr audit --pitfall`           | XRセッション固有の不具合だけを検査する                                                                                |
+| `bangeo webxr audit --comfort`           | 快適性だけを検査する（`--performance`、`--session`、`--input`、`--visibility` および `--compatibility` も同様）        |
+| `bangeo webxr audit --device quest3`     | 描画負荷の基準とする端末を変更する（既定値は `quest2`）                                                               |
+| `bangeo webxr pitfalls [名前]`           | 検査を行わず、XRセッション固有の不具合の説明を表示する。名前を指定した場合は、該当する1件だけを表示する               |
+| `bangeo webxr features [ファイル]`       | 検査を行わず、WebXR機能の図解だけを出力する                                                                           |
 
-終了コードは、エラーなしが0、エラーありが1、実行できなかった場合が2です。`--strict` を付けると警告でも1になります。
+終了コードは、エラーがない場合は0、エラーがある場合は1、実行できなかった場合は2です。`--strict` を指定すると、警告がある場合も1を返します。
 
 ## 出力例
 
-`examples/broken-vr` は、デスクトップ向けのThree.jsのコードにVRButtonだけを足した、よくある状態を再現したサンプルです。
+`examples/broken-vr` は、デスクトップ向けのThree.jsのコードにVRButtonだけを追加した、よくある構成を再現したサンプルです。このサンプルを検査したときの出力を次に示します。
 
 ```text
 Bangeo WebXR Audit 0.1.0
@@ -74,7 +74,7 @@ Bangeo WebXR Audit 0.1.0
 
 ## 設定
 
-検査ルートに `webxr-audit.config.json` を置くか、`package.json` の `webxrAudit` に書きます。
+検査対象のルートディレクトリに `webxr-audit.config.json` を配置するか、`package.json` の `webxrAudit` に記述します。
 
 ```json
 {
@@ -91,7 +91,7 @@ Bangeo WebXR Audit 0.1.0
 }
 ```
 
-1行だけ無効にする場合は、直前の行にコメントを書きます。ルール名を省略すると、その行のすべての指摘を無効にします。
+特定の行の検査を無効にする場合は、その直前の行に次のコメントを記述します。検査項目名を省略すると、その行のすべての指摘を無効にします。
 
 ```js
 // webxr-audit-disable-next-line comfort/forced-camera-rotation

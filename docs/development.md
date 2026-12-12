@@ -2,6 +2,10 @@
 
 [← READMEに戻る](../README.md)
 
+## 開発環境の準備
+
+次のコマンドを順に実行します。
+
 ```bash
 pnpm install
 ```
@@ -10,22 +14,22 @@ pnpm install
 pnpm run check
 ```
 
-`check` は、Biomeによるチェック、型チェック、ビルド、テストを順に実行します。
+`check` は、Biomeによる静的検査、型検査、ビルドおよびテストを順に実行します。
 
-## はまりどころを足す
+## XRセッション固有の不具合の検査項目の追加
 
-実機で「ふつうのページでは動くのに、XRセッションに入ると動かない」不具合を直したら、同じ書き方を検査できるように足します。1件につき1ファイルです。
+実機において、通常のページでは動作するがXRセッション中に動作しない不具合を修正した場合は、同じ記述を検出できるように検査項目を追加します。検査項目は、1件につき1ファイルで定義します。
 
-1. `src/source/pitfalls/` に `<名前>.ts` を作り、`definePitfall()` で書きます。[image-decode-wait.ts](../src/source/pitfalls/image-decode-wait.ts) が手本です。書くのは、次の内容です。
-   - `symptom`（ユーザーにどう見えるか）、`cause`（なぜ起きるか）、`fix`（直し方）
-   - `evidence`（どこまで確かめたか。起きた端末、確かめた日、ヘッドセットなしで再現する方法）と `references`（資料のURL）
-   - `examples`（指摘される書き方と、指摘されない書き方。先頭の1組が、説明の「直す前」「直した後」になります）
-   - 見つけ方。「何を使っているか」だけで決まるなら `uses`（グローバル関数の呼び出し、メソッドの呼び出し、モジュールの取り込み）に書きます。使い方まで見て判断するなら `find` を書きます
-2. [src/source/pitfalls/index.ts](../src/source/pitfalls/index.ts) の一覧に並べます。
-3. `pnpm run check` を実行します。`examples` に書いたコードを実際に検査して、指摘される・されないを確かめるテストが、自動でかかります。
-4. `pnpm run docs` で、[はまりどころの一覧](../skills/bangeo-webxr-audit/pitfalls.md) を作り直します。[README](../README.md) の「見つける問題」の表と、[検査項目](checks.md#はまりどころ) の表にも1行足します。
+1. `src/source/pitfalls/` に `<名前>.ts` を作成し、`definePitfall()` で定義します。[image-decode-wait.ts](../src/source/pitfalls/image-decode-wait.ts) を参考にしてください。定義する内容は、次のとおりです。
+   - `symptom`（ユーザから見た症状）、`cause`（原因）、`fix`（修正方法）
+   - `evidence`（検証の程度。発生した端末、確認日、ヘッドセットを使用せずに再現する方法）、`references`（文献のURL）
+   - `examples`（指摘される記述と、指摘されない記述の例。先頭の1組が、説明文の「修正前」および「修正後」になります）
+   - 検出方法。使用しているAPIだけで判断できる場合は、`uses`（グローバル関数の呼出し、メソッドの呼出し、モジュールのインポート）に記述します。使用方法まで解析して判断する場合は、`find` を記述します。
+2. [src/source/pitfalls/index.ts](../src/source/pitfalls/index.ts) の一覧に追加します。
+3. `pnpm run check` を実行します。`examples` に記述したコードを実際に検査し、指摘される記述と指摘されない記述を確認するテストが自動的に実行されます。
+4. `pnpm run docs` を実行し、[XRセッション固有の不具合の一覧](../skills/bangeo-webxr-audit/pitfalls.md) を再生成します。また、[README](../README.md) の「検出する問題」の表と、[検査項目](checks.md#xrセッション固有の不具合) の表に、それぞれ1行を追加します。
 
-`uses` だけで書く、いちばん小さな定義は次の形です（`someGlobalFunction` は、形を示すための仮の名前です）。
+`uses` だけを使用する最小限の定義を、次に示します（`someGlobalFunction` は、構造を示すための仮の名前です）。
 
 ```ts
 export const someFunction = definePitfall({
@@ -42,4 +46,4 @@ export const someFunction = definePitfall({
 });
 ```
 
-`evidence.level` は、確かめたとおりに書きます。`device` は、実機で起き、直したあとに直ったことまで実機で確かめたものだけに使います。ソースコードや資料から分かったことは `source` か `docs` にします。
+`evidence.level` には、実際に検証した程度を正確に記述してください。`device` は、実機で不具合が発生し、修正後に解消したことまで実機で確認した場合にだけ使用します。ソースコードまたは文献から判明した事項には、`source` または `docs` を使用します。

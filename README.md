@@ -1,7 +1,5 @@
 # Bangeo WebXR Audit
 
-> Audit and fix WebXR experiences built with Three.js. Finds code that works on a normal page but breaks inside an XR session, and checks usability, comfort, performance, and compatibility, even without a VR headset. Built for developers and AI agents.
-
 Bangeo WebXR Auditは、Three.jsで作成したWebXRコンテンツのソースコードを解析し、ヘッドセットで表示したときに発生する問題を検出して、修正方法を提示するオープンソースのツールです。VR機器がなくても使用できます。CLIのほか、AIエージェントからも利用できます。Three.js単体で記述したコードと、React Three Fiber（`@react-three/fiber` および `@react-three/xr`）で記述したコードの両方に対応しています。
 
 ## 機能一覧
@@ -22,53 +20,49 @@ Bangeo WebXR Auditは、Three.jsで作成したWebXRコンテンツのソース�
 
 実機で発生した不具合を基に、1件ずつ検査項目として追加しています。CLIの出力では「はまりどころ」と表示します。
 
-| 検査項目                                  | 症状                                                                     | 検証の程度                     | ID                             |
-| ----------------------------------------- | ------------------------------------------------------------------------ | ------------------------------ | ------------------------------ |
-| 画像の `decode()` の待機 *                | XRセッション開始後に読み込んだ画像が表示されない                         | 実機で確認（Pico、2026-11-25） | `pitfall/image-decode-wait`    |
-| ページの `requestAnimationFrame` への依存 | XRセッション開始後、アニメーションおよびフレームを待機する処理が停止する | 文献で確認（MDN、2026-11-26）  | `pitfall/page-animation-frame` |
+| 検査項目                                  | 症状                                                                     | 検証の程度                     |
+| ----------------------------------------- | ------------------------------------------------------------------------ | ------------------------------ |
+| 画像の `decode()` の待機 *                | XRセッション開始後に読み込んだ画像が表示されない                         | 実機で確認（Pico、2026-11-25） |
+| ページの `requestAnimationFrame` への依存 | XRセッション開始後、アニメーションおよびフレームを待機する処理が停止する | 文献で確認（MDN、2026-11-26）  |
 
 ### 品質検査（28項目）
 
-| 分類           | 検査項目                           | 内容                                                                                                                                  | ID                                        |
-| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| セッション処理 | XR描画の有効化 *                   | XRの開始手段があるが、`renderer.xr.enabled = true` の記述がない                                                                       | `session/xr-not-enabled`                  |
-|                | 描画ループの方式 *                 | 描画ループを `requestAnimationFrame` で実行している                                                                                   | `session/raf-render-loop`                 |
-|                | 参照空間の要求 *                   | `requestSession` を直接呼び出す際に、参照空間に必要な機能を要求していない                                                             | `session/reference-space-feature`         |
-|                | ユーザ操作による開始               | ユーザ操作を起点とせずに `requestSession` を呼び出している                                                                            | `session/request-without-user-activation` |
-|                | XRの開始手段                       | XRを有効にしているが、セッションを開始する手段がない                                                                                  | `session/no-entry-point`                  |
-| 互換性         | WebXR対応の確認                    | `navigator.xr` の存在を確認せずに使用している                                                                                         | `compatibility/navigator-xr-unguarded`    |
-|                | 廃止されたWebVR APIの使用          | 廃止されたWebVRのAPIを使用している                                                                                                    | `compatibility/webvr-legacy`              |
-|                | `@react-three/xr` のバージョン整合 | `@react-three/xr` のバージョンと、コードの記述方法（v5またはv6）が一致していない（React Three Fiberを使用するプロジェクトだけが対象） | `compatibility/react-xr-version`          |
-| 操作性         | VR中の入力手段                     | マウスおよびキーボードによる入力しかなく、VR中に操作できない                                                                          | `input/desktop-only-input`                |
-|                | コントローラの表示                 | コントローラに表示用のモデルを設定していない                                                                                          | `input/controller-not-visible`            |
-|                | ハンドトラッキングの要求 *         | `getHand()` を使用しているが、`hand-tracking` を要求していない                                                                        | `input/hand-tracking-feature`             |
-|                | コントローラ入力の取得方法         | XRコントローラの入力を `navigator.getGamepads()` で取得しようとしている                                                               | `input/navigator-gamepads`                |
-| 快適性         | 視点の強制的な回転                 | カメラリグを傾けている、または継続的に回転させている                                                                                  | `comfort/forced-camera-rotation`          |
-|                | XR中のカメラ操作                   | 描画ループ内でカメラを移動している（XR中は反映されない）                                                                              | `comfort/camera-transform-in-xr`          |
-|                | 視界全体を加工する効果             | ぼかし、残像、グリッチなど、視界全体を加工する効果を使用している                                                                      | `comfort/disorienting-post-effects`       |
-|                | ニアクリップ面の距離               | `near` の値が大きく、手元の物体が欠けて表示される                                                                                     | `comfort/near-plane`                      |
-|                | 連続的な移動                       | カメラリグを毎フレーム移動させている                                                                                                  | `comfort/smooth-locomotion`               |
-|                | 開始位置の指定                     | `camera.position` で指定した位置が、XR中は使用されない                                                                                | `comfort/camera-start-pose`               |
-| 視認性         | アンチエイリアス                   | アンチエイリアスが無効になっている                                                                                                    | `visibility/antialias`                    |
-|                | VR中のDOMラベル                    | VR中に表示されない `CSS2DRenderer` などに依存している                                                                                 | `visibility/dom-labels-in-vr`             |
-|                | 描画解像度（下げすぎ）             | 描画解像度を過度に下げている                                                                                                          | `visibility/framebuffer-scale`            |
-| 描画性能       | ポストエフェクト                   | `EffectComposer` によるポストエフェクトを使用している                                                                                 | `performance/postprocessing-in-xr`        |
-|                | 描画ループ内でのオブジェクト生成   | 描画ループ内でジオメトリなどを毎フレーム生成している                                                                                  | `performance/allocation-in-loop`          |
-|                | シーン全体へのレイキャスト         | 毎フレーム、シーン全体を対象にレイキャストを行っている                                                                                | `performance/raycast-entire-scene`        |
-|                | シャドウマップの大きさ             | シャドウマップの大きさが4096 px以上である                                                                                             | `performance/shadow-map-size`             |
-|                | 透過マテリアル                     | `transmission` を使用するマテリアルがある                                                                                             | `performance/transmission-material`       |
-|                | 描画解像度（上げすぎ）             | 描画解像度を過度に上げている                                                                                                          | `performance/framebuffer-scale`           |
-|                | 固定中心窩レンダリング             | 固定中心窩レンダリングを無効にしている                                                                                                | `performance/foveation-disabled`          |
+| 分類           | 検査項目                           | 内容                                                                                                                                  |
+| -------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| セッション処理 | XR描画の有効化 *                   | XRの開始手段があるが、`renderer.xr.enabled = true` の記述がない                                                                       |
+|                | 描画ループの方式 *                 | 描画ループを `requestAnimationFrame` で実行している                                                                                   |
+|                | 参照空間の要求 *                   | `requestSession` を直接呼び出す際に、参照空間に必要な機能を要求していない                                                             |
+|                | ユーザ操作による開始               | ユーザ操作を起点とせずに `requestSession` を呼び出している                                                                            |
+|                | XRの開始手段                       | XRを有効にしているが、セッションを開始する手段がない                                                                                  |
+| 互換性         | WebXR対応の確認                    | `navigator.xr` の存在を確認せずに使用している                                                                                         |
+|                | 廃止されたWebVR APIの使用          | 廃止されたWebVRのAPIを使用している                                                                                                    |
+|                | `@react-three/xr` のバージョン整合 | `@react-three/xr` のバージョンと、コードの記述方法（v5またはv6）が一致していない（React Three Fiberを使用するプロジェクトだけが対象） |
+| 操作性         | VR中の入力手段                     | マウスおよびキーボードによる入力しかなく、VR中に操作できない                                                                          |
+|                | コントローラの表示                 | コントローラに表示用のモデルを設定していない                                                                                          |
+|                | ハンドトラッキングの要求 *         | `getHand()` を使用しているが、`hand-tracking` を要求していない                                                                        |
+|                | コントローラ入力の取得方法         | XRコントローラの入力を `navigator.getGamepads()` で取得しようとしている                                                               |
+| 快適性         | 視点の強制的な回転                 | カメラリグを傾けている、または継続的に回転させている                                                                                  |
+|                | XR中のカメラ操作                   | 描画ループ内でカメラを移動している（XR中は反映されない）                                                                              |
+|                | 視界全体を加工する効果             | ぼかし、残像、グリッチなど、視界全体を加工する効果を使用している                                                                      |
+|                | ニアクリップ面の距離               | `near` の値が大きく、手元の物体が欠けて表示される                                                                                     |
+|                | 連続的な移動                       | カメラリグを毎フレーム移動させている                                                                                                  |
+|                | 開始位置の指定                     | `camera.position` で指定した位置が、XR中は使用されない                                                                                |
+| 視認性         | アンチエイリアス                   | アンチエイリアスが無効になっている                                                                                                    |
+|                | VR中のDOMラベル                    | VR中に表示されない `CSS2DRenderer` などに依存している                                                                                 |
+|                | 描画解像度（下げすぎ）             | 描画解像度を過度に下げている                                                                                                          |
+| 描画性能       | ポストエフェクト                   | `EffectComposer` によるポストエフェクトを使用している                                                                                 |
+|                | 描画ループ内でのオブジェクト生成   | 描画ループ内でジオメトリなどを毎フレーム生成している                                                                                  |
+|                | シーン全体へのレイキャスト         | 毎フレーム、シーン全体を対象にレイキャストを行っている                                                                                |
+|                | シャドウマップの大きさ             | シャドウマップの大きさが4096 px以上である                                                                                             |
+|                | 透過マテリアル                     | `transmission` を使用するマテリアルがある                                                                                             |
+|                | 描画解像度（上げすぎ）             | 描画解像度を過度に上げている                                                                                                          |
+|                | 固定中心窩レンダリング             | 固定中心窩レンダリングを無効にしている                                                                                                |
 
 注記1 `*` は、`--fix` で自動修正できる場合がある項目を示します。
 
-注記2 「ID」は、検査結果の出力、設定ファイルおよび特定の行の検査を無効にするコメントで使用する名前です。
-
-注記3 「内容」欄は、Three.js単体での記述を基に説明しています。React Three Fiberでの検査内容は、[React Three Fiberへの対応](docs/react-three-fiber.md) を参照してください。検査の対象外とする記述および自動修正の範囲は、[検査項目](docs/checks.md) に記載しています。
+注記2 「内容」欄は、Three.js単体での記述を基に説明しています。React Three Fiberでの検査内容は、[React Three Fiberへの対応](docs/react-three-fiber.md) を参照してください。設定ファイルなどで使用するID、検査の対象外とする記述および自動修正の範囲は、[検査項目](docs/checks.md) に記載しています。
 
 ## 使用方法
-
-現在、npmには公開していません。リポジトリを取得して使用してください。
 
 ```bash
 pnpm install
@@ -76,27 +70,7 @@ pnpm build
 node dist/cli.js webxr audit path/to/your-project
 ```
 
-出力例を次に示します。
-
-```text
-✕ XRセッション中のはまりどころ
-  ✕ 画像の decode() を、上限なしに待っていない pitfall/image-decode-wait [実機で確認] [自動修正できます]
-      World.jsx:14:8
-      画像の decode() が終わるのを待っています。Chromium 138までを土台にした単体VRのブラウザー（Picoで確認）では、…
-      → 画像を fetch() と createImageBitmap() で読み込んでください（Three.jsなら ImageBitmapLoader）。…
-```
-
-主なコマンドを次に示します。
-
-| コマンド                                 | 説明                                                        |
-| ---------------------------------------- | ----------------------------------------------------------- |
-| `bangeo webxr audit [パス]`              | プロジェクトを検査する（ファイルは変更しない）              |
-| `bangeo webxr audit --fix`               | 自動修正できる問題を修正し、再検査する                      |
-| `bangeo webxr audit --report [ファイル]` | 図解付きレポートを出力する（`.html`、`.md` または `.json`） |
-| `bangeo webxr audit --json`              | 検査結果をJSON形式で出力する（AIエージェントおよびCI向け）  |
-| `bangeo webxr pitfalls [名前]`           | XRセッション固有の不具合の説明を表示する                    |
-
-すべてのオプション、出力例、終了コード、設定ファイルおよび特定の行の検査を無効にする方法は、[使用方法](docs/usage.md) に記載しています。
+オプション、出力例および設定は、[使用方法](docs/usage.md) を参照してください。
 
 ## AIエージェントからの利用
 
@@ -118,19 +92,6 @@ AIエージェントには、`--json` を指定したときの出力を読み込
 | [開発](docs/development.md)                                             | 開発環境の準備、XRセッション固有の不具合の検査項目の追加手順 |
 
 本ツールによる検査は、実機での確認に代わるものではありません。見やすさ、快適性およびフレームレートは、ヘッドセットで確認してください。
-
-## English
-
-Bangeo WebXR Audit checks WebXR content built with Three.js, written either as plain Three.js or with React Three Fiber (`@react-three/fiber` and `@react-three/xr`).
-
-- `bangeo webxr audit [path]` runs two kinds of source checks. Pitfall checks (`pitfall/…`, 2 so far) find code that works on a normal page but stops or shows nothing inside an XR session; each one comes from a failure seen on a device or from documentation, and says which. Quality checks (27, or 28 for React Three Fiber projects, which add a version-mismatch check) cover session handling, compatibility, input, comfort, visibility and performance. The audit is read-only.
-- Pitfalls are checked even when the project has no code that starts an XR session, as in worlds for platforms that start the session themselves. `bangeo webxr pitfalls [name]` prints the symptom, cause, before/after code and evidence of each pitfall; the same guide ships with the agent skill as [pitfalls.md](skills/bangeo-webxr-audit/pitfalls.md) (in Japanese; `--lang en` prints English).
-- React Three Fiber projects are detected automatically. The same checks are read in R3F terms: for example, instead of `renderer.xr.enabled` (which R3F switches by itself) the audit looks for `<XR store={store}>` inside `<Canvas>`, and `useFrame` callbacks are treated as the render loop. Both `@react-three/xr` v5 and v6 are understood.
-- `--fix` applies the fixes that are mechanical and safe. For plain Three.js code: enabling `renderer.xr.enabled`, replacing a `requestAnimationFrame` render loop with `renderer.setAnimationLoop`, and adding `local-floor` or `hand-tracking` to `optionalFeatures`. For any code: capping a wait on an image's `decode()` with a 0.5 s timer.
-- `--report` writes a single self-contained HTML file. It explains each XR feature the project uses with an animated figure and shows whether the feature is actually requested when the session starts.
-- `auditScene()` from `@bangeo/webxr-audit/scene` inspects a live Three.js scene: draw calls, triangles, lights, textures, UI distance and the angular size of text.
-
-Output is in Japanese or English (`--lang ja|en`). The audit does not replace testing on a device. Detailed documentation is in Japanese under [docs/](docs/).
 
 ## ライセンス
 

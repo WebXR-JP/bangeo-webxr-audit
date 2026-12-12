@@ -12,7 +12,7 @@ Bangeo WebXR Auditは、Three.jsで作成したWebXRコンテンツのソース�
 | React Three Fiberへの対応      | 設定なしで記述方法を自動判別し、同じ検査項目をReact Three Fiberの記述（`<XR>`、`useFrame` など）に対応させて検査します         | [React Three Fiberへの対応](docs/react-three-fiber.md)                                                     |
 | 図解付きレポートの出力         | 使用しているXR機能（ハンドトラッキング、参照空間など）と検査結果を、アニメーション付きの図を含む単一のHTMLファイルに出力します | [図解付きレポート](docs/report.md)                                                                         |
 | 実行中のシーンの検査           | ドローコール数、三角形数、UIまでの距離、文字の視角など、ソースコードからは判断できない値を計測します                           | [実行中のシーンの検査](docs/scene-audit.md)                                                                |
-| AIエージェントからの利用       | 検査、原因の確認、修正、再検査の手順をスキルとして提供します。`--json` を指定すると、結果を機械可読な形式で出力します          | [AIエージェントからの利用](#aiエージェントからの利用)                                                      |
+| AIエージェントからの利用       | 検査、原因の確認、修正、再検査の手順をスキルとして提供します。`--json` を指定すると、結果を機械可読な形式で出力します          | [AIエージェントからの利用](docs/agents.md)                                                                 |
 
 ## 検出する問題
 
@@ -74,9 +74,7 @@ node dist/cli.js webxr audit path/to/your-project
 
 ## AIエージェントからの利用
 
-[skills/bangeo-webxr-audit/SKILL.md](skills/bangeo-webxr-audit/SKILL.md) は、検査、原因の確認、修正、再検査の手順をまとめたスキルです。同じディレクトリの [pitfalls.md](skills/bangeo-webxr-audit/pitfalls.md) には、XRセッション固有の不具合の修正方法（修正前と修正後のコード）を記載しています。Claude Codeでは `.claude/skills/` に、Codexなどでは `.agents/skills/` に、ディレクトリごと複製して使用します。
-
-AIエージェントには、`--json` を指定したときの出力を読み込ませてください。各指摘には、位置、理由、修正方法および自動修正の可否が含まれます。XRセッション固有の不具合の指摘には、さらに症状、原因、修正前と修正後のコード、検証の程度が含まれます（`checks[].pitfall`）。
+[skills/bangeo-webxr-audit](skills/bangeo-webxr-audit/SKILL.md) をスキルとして読み込ませて使用します。詳細は [AIエージェントからの利用](docs/agents.md) を参照してください。
 
 ## 文書一覧
 
@@ -89,6 +87,7 @@ AIエージェントには、`--json` を指定したときの出力を読み込
 | [図解付きレポート](docs/report.md)                                      | レポートの構成とサンプル                                     |
 | [実行中のシーンの検査](docs/scene-audit.md)                             | `auditScene()` の使用方法                                    |
 | [制約およびしきい値の根拠](docs/limitations.md)                         | 検査できない事項、しきい値の出典                             |
+| [AIエージェントからの利用](docs/agents.md)                              | スキルの導入方法、`--json` の出力内容                        |
 | [開発](docs/development.md)                                             | 開発環境の準備、XRセッション固有の不具合の検査項目の追加手順 |
 
 本ツールによる検査は、実機での確認に代わるものではありません。見やすさ、快適性およびフレームレートは、ヘッドセットで確認してください。

@@ -27,7 +27,7 @@ pnpm run check
    - 検出方法。使用しているAPIだけで判断できる場合は、`uses`（グローバル関数の呼出し、メソッドの呼出し、モジュールのインポート）に記述します。使用方法まで解析して判断する場合は、`find` を記述します。
 2. [src/source/pitfalls/index.ts](../src/source/pitfalls/index.ts) の一覧に追加します。
 3. `pnpm run check` を実行します。`examples` に記述したコードを実際に検査し、指摘される記述と指摘されない記述を確認するテストが自動的に実行されます。
-4. `pnpm run docs` を実行し、[XRセッション固有の不具合の一覧](../skills/bangeo-webxr-audit/pitfalls.md) を再生成します。また、[README](../README.md) の「検出する問題」の表と、[検査項目](checks.md#xrセッション固有の不具合) の表に、それぞれ1行を追加します（IDは検査項目の表に記載します）。
+4. `pnpm run docs` を実行し、[XRセッション固有の不具合の一覧](../skills/bangeo-webxr-audit/pitfalls.md) を再生成します。また、[README](../README.md) の「検出する問題」の表と、[検査項目](checks.md#vr中だけ起きる不具合) の表に、それぞれ1行を追加します（IDは検査項目の表に記載します）。
 
 `uses` だけを使用する最小限の定義を、次に示します（`someGlobalFunction` は、構造を示すための仮の名前です）。
 
